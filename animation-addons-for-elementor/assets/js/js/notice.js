@@ -7,8 +7,8 @@ jQuery(document).ready(function ($) {
         const $clickedButton = $(this);
         const $notice = $clickedButton.closest('.notice');
 
-        // A notice that is shown once (the import report): hide it, nothing is
-        // left to save.
+        // Seasonal banner on the plugin's own screens: hide it for this page
+        // only, nothing is saved (it is back on the next visit).
         if ($clickedButton.is('[data-hide]')) {
             $notice.fadeOut();
             return;
@@ -45,3 +45,4 @@ jQuery(document).ready(function ($) {
         }
     });
 });
+//# sourceMappingURL=notice.js.map
