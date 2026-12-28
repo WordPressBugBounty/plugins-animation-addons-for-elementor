@@ -20,10 +20,17 @@ import { CheckCircle2, XCircle } from "lucide-react";
 
 // Schema
 const FormSchema = z.object({
-  api_key: z.string().min(1, "API key is required"),
+  api_key: z.string().min(1, __("API key is required", "animation-addons-for-elementor")),
   username: z.string().optional(),
   playlist_id: z.string().optional(),
 });
+
+// With plain permalinks the REST address already has a "?", so the rest of the
+// query has to join with "&".
+const youtubeRoute = (route, params) => {
+  const base = `${WCF_ADDONS_ADMIN.rest_root}aae-addon-yt/v1/${route}`;
+  return `${base}${base.includes("?") ? "&" : "?"}${new URLSearchParams(params)}`;
+};
 
 const YoutubeVideoSettings = () => {
   const dialogCloseRef = useRef(null);
@@ -54,10 +61,13 @@ const YoutubeVideoSettings = () => {
     }
     try {
       const res = await fetch(
-        `${WCF_ADDONS_ADMIN.home_url}wp-json/aae-addon-yt/v1/status?key=${key}`,
+        youtubeRoute("status", { key }),
         {
           method: "GET",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-WP-Nonce": WCF_ADDONS_ADMIN.rest_nonce,
+          },
         }
       );
 
@@ -66,7 +76,7 @@ const YoutubeVideoSettings = () => {
       if (data.status !== "ok") {
         setError("api_key", {
           type: "manual",
-          message: "Invalid API key",
+          message: __("Invalid API key", "animation-addons-for-elementor"),
         });
         setValidationStatus((prev) => ({ ...prev, api_key: false }));
       } else {
@@ -76,7 +86,7 @@ const YoutubeVideoSettings = () => {
     } catch (err) {
       setError("api_key", {
         type: "manual",
-        message: "API validation failed",
+        message: __("API validation failed", "animation-addons-for-elementor"),
       });
       setValidationStatus((prev) => ({ ...prev, api_key: false }));
     }
@@ -91,17 +101,20 @@ const YoutubeVideoSettings = () => {
     if (!apiKey) {
       setError("playlist_id", {
         type: "manual",
-        message: "Please enter a valid API key first",
+        message: __("Please enter a valid API key first", "animation-addons-for-elementor"),
       });
       setValidationStatus((prev) => ({ ...prev, playlist_id: false }));
       return;
     }
     try {
       const res = await fetch(
-        `${WCF_ADDONS_ADMIN.home_url}wp-json/aae-addon-yt/v1/playlist-status?key=${apiKey}&playlistId=${id}`,
+        youtubeRoute("playlist-status", { key: apiKey, playlistId: id }),
         {
           method: "GET",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "X-WP-Nonce": WCF_ADDONS_ADMIN.rest_nonce,
+          },
         }
       );
 
@@ -110,7 +123,7 @@ const YoutubeVideoSettings = () => {
       if (!data.status?.privacyStatus) {
         setError("playlist_id", {
           type: "manual",
-          message: "Invalid Playlist ID or not accessible with this API key",
+          message: __("Invalid Playlist ID or not accessible with this API key", "animation-addons-for-elementor"),
         });
         setValidationStatus((prev) => ({ ...prev, playlist_id: false }));
       } else {
@@ -120,7 +133,7 @@ const YoutubeVideoSettings = () => {
     } catch (err) {
       setError("playlist_id", {
         type: "manual",
-        message: "Playlist validation failed",
+        message: __("Playlist validation failed", "animation-addons-for-elementor"),
       });
       setValidationStatus((prev) => ({ ...prev, playlist_id: false }));
     }

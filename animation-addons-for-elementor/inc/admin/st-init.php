@@ -2,6 +2,7 @@
 namespace Wealcoder\AnimationAddons\Admin\Base;
 
 use Wealcoder\AnimationAddons\Nonce;
+use Wealcoder\AnimationAddons\Remote_Consent;
 use WP_Error;
 
 if (! defined('ABSPATH')) {
@@ -303,9 +304,29 @@ class OneClickImport
 
 	public function import_demo_data_ajax_callback()
 	{
-		// Try to update PHP memory limit (so that it does not run out of it).
-		// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged
-		ini_set('memory_limit', Helpers::apply_filters('aaeaddon/st/import_memory_limit', '1024M'));
+		// Verify if the AJAX call is valid (checks nonce and current_user_can).
+		// First, so a refused request never gets the raised limits below.
+		Helpers::verify_ajax_call();
+
+		// The content file and its images come from the template server.
+		if ( ! Remote_Consent::given( Remote_Consent::TEMPLATES ) ) {
+			wp_send_json(
+				[
+					'template' => [ 'next_step' => 'fail' ],
+					'msg'      => Remote_Consent::refused_message(),
+					'progress' => '0',
+				]
+			);
+		}
+
+		// Ask for more memory for this request. WordPress only ever raises the
+		// limit, so a host that already allows more keeps its own value.
+		$memory_limit = static function () {
+			return Helpers::apply_filters('aaeaddon/st/import_memory_limit', '1024M');
+		};
+		add_filter('admin_memory_limit', $memory_limit);
+		wp_raise_memory_limit('admin');
+		remove_filter('admin_memory_limit', $memory_limit);
 
 		// An attachment is streamed to disk inside THIS request, so the
 		// importer's 60-second HTTP timeout only means something if PHP is
@@ -316,9 +337,6 @@ class OneClickImport
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- disabled_functions on some hosts.
 		}
-
-		// Verify if the AJAX call is valid (checks nonce and current_user_can).
-		Helpers::verify_ajax_call();
 
 		// Is this a new AJAX call to continue the previous import?
 		$use_existing_importer_data = $this->use_existing_importer_data();
@@ -351,15 +369,12 @@ class OneClickImport
 			check_ajax_referer( Nonce::action( Nonce::ADMIN, 'nonce' ), 'nonce' );
 			if (isset($_POST['template_data'])) {
 
-				$json_data     = sanitize_text_field(wp_unslash($_POST['template_data']));  // Remove slashes if added by WP		
-				$template_data = json_decode($json_data, true);
-
-				if (json_last_error() === JSON_ERROR_NONE) {
-					array_walk_recursive($template_data, function (&$value) {
-						if (is_string($value)) {
-							$value = sanitize_text_field($value);
-						}
-					});
+				$json_data     = sanitize_text_field(wp_unslash($_POST['template_data']));  // Remove slashes if added by WP
+				// Keys and values are both cleaned after decoding: cleaning only
+				// the values (array_walk_recursive) left every nested key as sent.
+				$template_data = aaeaddon_clean_decoded(json_decode($json_data, true));
+				if (! is_array($template_data)) {
+					$template_data = [];
 				}
 			}
 
@@ -527,7 +542,10 @@ class OneClickImport
 				unset($template_data['local_path']);
 			}
 			$json_data                  = sanitize_text_field(wp_unslash($_POST['template_data']));  // Remove slashes if added by WP
-			$template_data              = json_decode($json_data, true);
+			$template_data              = aaeaddon_clean_decoded(json_decode($json_data, true));
+			if (! is_array($template_data)) {
+				$template_data = [];
+			}
 			$template_data['next_step'] = $next_step;
 			$response['template']       = wp_unslash($template_data);
 		}

@@ -91,7 +91,7 @@ final class Rest {
 	/** POST /actions/test-webhook — { url } → delivers a sample submission payload. */
 	public static function handle_test_webhook( WP_REST_Request $request ): WP_REST_Response {
 		$params = (array) $request->get_json_params();
-		$url    = isset( $params['url'] ) && is_string( $params['url'] ) ? trim( $params['url'] ) : '';
+		$url    = isset( $params['url'] ) && is_string( $params['url'] ) ? esc_url_raw( trim( $params['url'] ) ) : '';
 
 		if ( '' === $url ) {
 			return self::error( 400, 'aae_form_bad_request', __( 'A webhook URL is required.', 'animation-addons-for-elementor' ) );
@@ -136,8 +136,15 @@ final class Rest {
 		$params = (array) $request->get_json_params();
 
 		$to = isset( $params['to'] ) && is_string( $params['to'] ) && '' !== trim( $params['to'] )
-			? sanitize_text_field( $params['to'] )
+			? $params['to']
 			: (string) get_option( 'admin_email' );
+
+		// One address, or several separated by commas.
+		$to = implode( ', ', array_filter( array_map( 'sanitize_email', explode( ',', $to ) ), 'is_email' ) );
+
+		if ( '' === $to ) {
+			return self::error( 400, 'aae_form_mail_address', __( 'Please enter a valid email address.', 'animation-addons-for-elementor' ) );
+		}
 
 		$subject = isset( $params['subject'] ) && is_string( $params['subject'] ) && '' !== trim( $params['subject'] )
 			? sanitize_text_field( $params['subject'] )
@@ -217,7 +224,7 @@ final class Rest {
 		// Every block below answers the VISITOR with a safe generic message
 		// (spec step 6) while the REAL reason goes to the Spam_Log for
 		// admins — never a clean submission, never an action job.
-		$nonce = isset( $params['nonce'] ) && is_string( $params['nonce'] ) ? $params['nonce'] : '';
+		$nonce = isset( $params['nonce'] ) && is_string( $params['nonce'] ) ? sanitize_text_field( $params['nonce'] ) : '';
 		if ( ! wp_verify_nonce( $nonce, Nonce::action_for( $nonce, self::NONCE_ACTION ) ) ) {
 			Spam_Log::record( $form_key, 'bad_nonce' );
 
@@ -245,7 +252,7 @@ final class Rest {
 			return $response;
 		}
 
-		$token    = isset( $params['token'] ) && is_string( $params['token'] ) ? $params['token'] : '';
+		$token    = isset( $params['token'] ) && is_string( $params['token'] ) ? sanitize_text_field( $params['token'] ) : '';
 		$consumed = Token::consume( $token, $form_key );
 
 		if ( ! $consumed['ok'] ) {
@@ -286,14 +293,14 @@ final class Rest {
 			);
 		}
 
-		// reCAPTCHA v3: only enforced when the form opts in. A missing/failed
-		// verifier is a real block (not a silent pass) — a form that asked
-		// for reCAPTCHA must not quietly skip the check just because pro is
-		// absent or Google's call errored; that would defeat the setting.
+		// reCAPTCHA v3: only enforced when the form opts in. A check that
+		// cannot run is a real block, not a silent pass: a form that asked for
+		// reCAPTCHA must not skip it because the keys are missing or Google
+		// did not answer.
 		$captcha_provider = (string) ( $schema['settings']['captcha_provider'] ?? 'none' );
 		if ( 'recaptcha_v3' === $captcha_provider ) {
 			$captcha_token = isset( $params['recaptcha_token'] ) && is_string( $params['recaptcha_token'] )
-				? $params['recaptcha_token']
+				? sanitize_text_field( $params['recaptcha_token'] )
 				: '';
 
 			// Google's siteverify `remoteip` param is optional — omitted here

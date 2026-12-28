@@ -404,8 +404,6 @@ final class Assets
 			self::HANDLE . '-editor-bridge',
 			'aaeAtomicBridge',
 			[
-				'is_pro' => aaeaddon_pro_defined( 'FILE' ),
-
 				// Mask shape catalogue for the Style-tab section's picker.
 				// Sent from PHP rather than rebuilt in JS so the panel and the
 				// renderer can never disagree about which shapes exist or where
@@ -414,6 +412,8 @@ final class Assets
 				'mask_shapes' => class_exists( '\Wealcoder\AnimationAddons\Atomic\Mask\Shapes' )
 					? \Wealcoder\AnimationAddons\Atomic\Mask\Shapes::all()
 					: [],
+				// "Read the guide" line in the panel: element type => address.
+				'doc_urls'    => array_map( 'esc_url_raw', $atomic->get_doc_urls() ),
 			]
 		);
 
@@ -428,6 +428,10 @@ final class Assets
 			'AAE_PRESET_CONFIG',
 			[
 				'restUrl'          => esc_url_raw( rest_url( 'aae/v1/presets' ) ),
+				'restRoot'         => esc_url_raw( rest_url() ),
+				// Designs from crowdytheme.com are loaded only after an
+				// administrator allows it. Enforced in Presets\Cache.
+				'remote'           => \Wealcoder\AnimationAddons\Remote_Consent::for_js( \Wealcoder\AnimationAddons\Remote_Consent::PRESETS ),
 				'nonce'            => wp_create_nonce( 'wp_rest' ),
 				'proActive'        => aaeaddon_pro_defined( 'VERSION' ),
 
@@ -453,19 +457,6 @@ final class Assets
 				'ajaxUrl'          => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
 				'requiresAction'   => \Wealcoder\AnimationAddons\Atomic\Presets\Requires::ACTION,
 
-				// proActive says a Pro plugin is INSTALLED; this says its licence
-				// is valid, i.e. whether the customer has actually paid. The
-				// slide limit below is gated on this one — an expired licence
-				// must stop authoring new slides even though Pro's files are
-				// still sitting on disk.
-				'proLicensed'      => \Wealcoder\AnimationAddons\AtomicWidgets\Atomic::pro_licensed(),
-
-				// Slides an unlicensed site may author, shared with the PHP
-				// constant Atomic::FREE_SLIDE_LIMIT so the Nested
-				// Slider's JS control and the Loop Grid Slider's panel cap cannot
-				// drift apart. PANEL ONLY — nothing here reaches the renderer, so
-				// existing sliders keep every slide they were built with.
-				'freeSlideLimit'   => \Wealcoder\AnimationAddons\AtomicWidgets\Atomic::FREE_SLIDE_LIMIT,
 				'placeholderThumb' => AAEADDON_URL . 'assets/images/preset-placeholder.png',
 
 				// This site's plugins URL. Presets carry absolute plugin-asset
@@ -541,23 +532,21 @@ final class Assets
 			return;
 		}
 
-		$js = <<<'JS'
-(function(){try{
+		$js = '(function(){try{
 var v2=window.elementorV2;if(!v2)return;
-var d=Object.getOwnPropertyDescriptor(v2,'editorProps');
-if(!d||!('value' in d)||!d.writable||!d.configurable)return;
-var o=d.value;if(!o||typeof o.isTransformable!=='function')return;
+var d=Object.getOwnPropertyDescriptor(v2,\'editorProps\');
+if(!d||!(\'value\' in d)||!d.writable||!d.configurable)return;
+var o=d.value;if(!o||typeof o.isTransformable!==\'function\')return;
 var orig=o.isTransformable;
-var fast=function(v){return typeof v==='object'&&v!==null&&!Array.isArray(v)&&typeof v.$$type==='string'&&(v.disabled===undefined||typeof v.disabled==='boolean');};
-var probes=[null,undefined,0,1,'','x',true,false,[],{},{$$type:'a'},{$$type:'a',value:1},{$$type:'a',value:null},{$$type:1},{$$type:''},{$$type:'a',disabled:true},{$$type:'a',disabled:false},{$$type:'a',disabled:'x'},{$$type:'a',disabled:null},{value:1},[{$$type:'a'}],function(){},new Date()];
+var fast=function(v){return typeof v===\'object\'&&v!==null&&!Array.isArray(v)&&typeof v.$$type===\'string\'&&(v.disabled===undefined||typeof v.disabled===\'boolean\');};
+var probes=[null,undefined,0,1,\'\',\'x\',true,false,[],{},{$$type:\'a\'},{$$type:\'a\',value:1},{$$type:\'a\',value:null},{$$type:1},{$$type:\'\'},{$$type:\'a\',disabled:true},{$$type:\'a\',disabled:false},{$$type:\'a\',disabled:\'x\'},{$$type:\'a\',disabled:null},{value:1},[{$$type:\'a\'}],function(){},new Date()];
 for(var i=0;i<probes.length;i++){if(!!orig(probes[i])!==fast(probes[i]))return;}
 var n=Object.create(Object.getPrototypeOf(o));
-Object.getOwnPropertyNames(o).forEach(function(k){var pd=Object.getOwnPropertyDescriptor(o,k);if(k==='isTransformable')pd={value:fast,writable:true,configurable:true,enumerable:true};Object.defineProperty(n,k,pd);});
+Object.getOwnPropertyNames(o).forEach(function(k){var pd=Object.getOwnPropertyDescriptor(o,k);if(k===\'isTransformable\')pd={value:fast,writable:true,configurable:true,enumerable:true};Object.defineProperty(n,k,pd);});
 Object.getOwnPropertySymbols(o).forEach(function(s){Object.defineProperty(n,s,Object.getOwnPropertyDescriptor(o,s));});
 v2.editorProps=n;
 window.__aaeFastProps=(v2.editorProps===n);
-}catch(e){}})();
-JS;
+}catch(e){}})();';
 
 		wp_add_inline_script('elementor-v2-editor-props', $js, 'after');
 	}
@@ -617,18 +606,17 @@ JS;
 			return;
 		}
 
-		$js = <<<'JS'
-(function(){
+		$js = '(function(){
 var tries=0;
 function alive(v){
 	if(!v||!v.model)return false;
 	if(v.isDestroyed===true)return false;
-	if(typeof v.isDestroyed==='function'&&v.isDestroyed())return false;
+	if(typeof v.isDestroyed===\'function\'&&v.isDestroyed())return false;
 	return true;
 }
 function install(utils){
 	var orig=utils.findViewById;
-	if(typeof orig!=='function')return false;
+	if(typeof orig!==\'function\')return false;
 	var index=null,verified=false,disabled=false;
 	function build(){
 		var root;
@@ -640,7 +628,7 @@ function install(utils){
 			for(var x in coll._views){
 				var v=coll._views[x];
 				if(!v||!v.model)continue;
-				var id=v.model.get('id');
+				var id=v.model.get(\'id\');
 				if(!map.has(id))map.set(id,v);
 				if(v.children)walk(v.children);
 			}
@@ -670,13 +658,12 @@ function install(utils){
 }
 (function attempt(){
 	var c=null;
-	try{c=window.$e&&window.$e.components&&window.$e.components.get&&window.$e.components.get('document');}catch(e){}
+	try{c=window.$e&&window.$e.components&&window.$e.components.get&&window.$e.components.get(\'document\');}catch(e){}
 	if(c&&c.utils&&install(c.utils))return;
 	if(++tries>4800)return;
 	setTimeout(attempt,25);
 })();
-})();
-JS;
+})();';
 
 		wp_add_inline_script('elementor-editor', $js, 'after');
 	}

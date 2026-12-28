@@ -164,22 +164,6 @@ class Aaeaddon_Admin_Init
 		add_filter('wcf_addons_dashboard_config', array($this, 'dashboard_integrations_config'), 10);
 
 		add_action('admin_footer', array($this, 'admin_footer'));
-		add_action('current_screen', array($this, 'remove_admin_footer_text'));
-	}
-
-	/**
-	 * The dashboard is a full-screen app: hide WordPress's "Thank you for creating
-	 * with WordPress" line and the version number under it, on this screen only.
-	 *
-	 * @param \WP_Screen $screen Current screen.
-	 * @return void
-	 */
-	public function remove_admin_footer_text($screen)
-	{
-		if (is_object($screen) && ! empty($screen->id) && false !== strpos($screen->id, '_page_aaeaddon_settings')) {
-			add_filter('admin_footer_text', '__return_empty_string');
-			add_filter('update_footer', '__return_empty_string', 11);
-		}
 	}
 
 	/**
@@ -442,11 +426,6 @@ class Aaeaddon_Admin_Init
 		$ai        = 'admin.php?page=aaeaddon_settings&tab=ai-configuration';
 
 		add_submenu_page(self::MENU_PAGE_SLUG, esc_html__('Templates Library', 'animation-addons-for-elementor'), esc_html__('Templates Library', 'animation-addons-for-elementor'), 'manage_options', $templates, null);
-		if (! self::ai_configuration_available()) {
-			// Without Pro the tab opens on its own "needs Pro" screen.
-			add_submenu_page(self::MENU_PAGE_SLUG, esc_html__('AI & MCP', 'animation-addons-for-elementor'), esc_html__('AI & MCP', 'animation-addons-for-elementor'), 'manage_options', $ai, null);
-			add_filter('submenu_file', array(__CLASS__, 'highlight_ai_configuration'));
-		}
 		add_filter('submenu_file', array(__CLASS__, 'highlight_templates_library'));
 
 		$upgrade = '';
@@ -664,8 +643,11 @@ class Aaeaddon_Admin_Init
 
 			'version'            => AAEADDON_VERSION,
 			'st_template_domain' => AAEADDON_TEMPLATE_STARTER_BASE_URL,
+			'template_consent'   => \Wealcoder\AnimationAddons\Remote_Consent::for_js( \Wealcoder\AnimationAddons\Remote_Consent::TEMPLATES ),
 
 			'home_url' => add_query_arg(['aae-cache' => 1], home_url('/')),
+			'rest_root'  => esc_url_raw(rest_url()),
+			'rest_nonce' => wp_create_nonce('wp_rest'),
 
 
 			'hero'       => file_exists($this->plugin_file)
@@ -877,7 +859,7 @@ class Aaeaddon_Admin_Init
 		}
 
 		$sanitize_data = sanitize_text_field(wp_unslash($_POST['fields']));
-		$settings      = json_decode($sanitize_data, true);
+		$settings      = (array) aaeaddon_clean_decoded(json_decode($sanitize_data, true));
 		aaeaddon_get_nested_active_config_keys($settings, $found, $actives);
 		aaeaddon_get_nested_config_keys($settings, $foundkeys, $updatedSettings);
 
@@ -991,7 +973,7 @@ class Aaeaddon_Admin_Init
 			return;
 		}
 
-		$form_data    = sanitize_text_field(wp_unslash($_POST['form_fields']));
+		$form_data    = aaeaddon_clean_json_text(sanitize_text_field(wp_unslash($_POST['form_fields'])));
 		$setting_name = sanitize_text_field(wp_unslash($_POST['setting_name']));
 
 		// Only ever write one of the plugin's own options.
@@ -1075,7 +1057,7 @@ class Aaeaddon_Admin_Init
 			return;
 		}
 
-		$sanitize_data = sanitize_text_field(wp_unslash($_POST['notice']));
+		$sanitize_data = aaeaddon_clean_json_text(sanitize_text_field(wp_unslash($_POST['notice'])));
 		update_option('aaeaddon_notice_data', $sanitize_data);
 
 		$return_message = array(
@@ -1298,7 +1280,7 @@ class Aaeaddon_Admin_Init
 		}
 
 		$sanitize_data = sanitize_text_field(wp_unslash($_POST['fields']));
-		$settings      = json_decode($sanitize_data, true);
+		$settings      = (array) aaeaddon_clean_decoded(json_decode($sanitize_data, true));
 		$actives       = get_option('aaeaddon_save_widgets');
 
 		if (is_array($actives)) {
@@ -1355,7 +1337,7 @@ class Aaeaddon_Admin_Init
 
 		$settings = sanitize_text_field(wp_unslash($_POST['smooth']));
 	
-		$decode = json_decode($settings);
+		$decode = aaeaddon_clean_decoded(json_decode($settings));
 		$option = wp_json_encode($decode);
 
 		// update new settings

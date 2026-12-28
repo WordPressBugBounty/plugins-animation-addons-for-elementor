@@ -2529,7 +2529,7 @@ return array(
 							'cTab' => 'all',
 						),
 						'is_upcoming'  => false,
-						'is_pro'       => false,
+						'is_pro'       => true,
 						'is_extension' => false,
 						'keywords'     => array(
 							'gallery with filters',
@@ -3061,20 +3061,6 @@ return array(
 						'youtube_url'  => '',
 					),
 
-					'code-snippet'     => array(
-						'label'        => 'Code Snippet',
-						'is_pro'       => false,
-						'location'     => array(
-							'cTab' => 'general',
-						),
-						'icon'         => 'wcf-icon-Content-Protection',
-						'is_active'    => false,
-						'is_extension' => true,
-						'is_upcoming'  => false,
-						'demo_url'     => 'https://animation-addons.com/docs/general-extensions/code-snippet/',
-						'doc_url'      => 'https://animation-addons.com/docs/general-extensions/code-snippet/',
-						'youtube_url'  => '',
-					),
 					'custom-fields'    => array(
 						'label'        => 'Custom Fields',
 						'is_pro'       => true,
@@ -3502,20 +3488,6 @@ return array(
 			'doc_url'      => 'https://animation-addons.com/docs/advanced-widgets/filterable-gallery/',
 			'youtube_url'  => '',
 		),
-		'breadcrumbs'        => array(
-			'label'        => 'Breadcrumbs',
-			'is_active'    => false,
-			'location'     => array(
-				'cTab' => 'all',
-			),
-			'is_upcoming'  => false,
-			'is_pro'       => true,
-			'is_extension' => false,
-			'icon'         => 'wcf-icon-Breadcrumbs',
-			'demo_url'     => 'https://animation-addons.com/v3/widgets/aae-breadcrumbs',
-			'doc_url'      => 'https://animation-addons.com/docs/advanced-widgets/breadcrumbs/',
-			'youtube_url'  => '',
-		),
 		'table-of-contents'  => array(
 			'label'        => 'Table Of Content',
 			'is_active'    => false,
@@ -3528,36 +3500,6 @@ return array(
 			'icon'         => 'wcf-icon-Table-Of-Content',
 			'demo_url'     => 'https://animation-addons.com/v3/widgets/aae-table-of-content',
 			'doc_url'      => 'https://animation-addons.com/docs/advanced-widgets/table-of-content/',
-			'youtube_url'  => '',
-		),
-		'image-accordion'    => array(
-			'label'        => 'Image Accordion',
-			'is_active'    => false,
-			'location'     => array(
-				'cTab' => 'all',
-			),
-			'is_upcoming'  => false,
-			'demo_url'     => '',
-			'is_pro'       => true,
-			'is_extension' => false,
-			'icon'         => 'wcf-icon-Image-Accordion',
-			'demo_url'     => 'https://animation-addons.com/v3/widgets/aae-image-accordion',
-			'doc_url'      => 'https://animation-addons.com/docs/advanced-widgets/image-accordion/',
-			'youtube_url'  => '',
-		),
-		'author-box'         => array(
-			'label'        => 'Author Box',
-			'is_active'    => false,
-			'location'     => array(
-				'cTab' => 'all',
-			),
-			'is_upcoming'  => false,
-			'demo_url'     => '',
-			'is_pro'       => true,
-			'is_extension' => false,
-			'icon'         => 'wcf-icon-Author-Box',
-			'demo_url'     => 'https://animation-addons.com/v3/widgets/aae-author-box',
-			'doc_url'      => 'https://animation-addons.com/docs/advanced-widgets/author-box/',
 			'youtube_url'  => '',
 		),
 

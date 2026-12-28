@@ -1,8 +1,10 @@
+import { __ } from "@wordpress/i18n";
 import TemplateLeftFilter from "C/components/template/left/TemplateLeftFilter";
 import TemplateRightContent from "C/components/template/right/TemplateRightContent";
 import { ScrollArea } from "C/components/ui/scroll-area";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { debounceFn } from "C/lib/utils";
+import { useActivate } from "C/hooks/app.hooks";
 import {
   Sheet,
   SheetContent,
@@ -21,7 +23,12 @@ const StaterTemplate = () => {
   const [pageNum, setPageNum] = useState(1);
   const [loading, setLoading] = useState(true);
   const [types, setTypes] = useState([]);
-  const [license, setLicense] = useState("");
+  const { activated } = useActivate();
+  // Without Pro the list opens on the free pages, the ones this site can
+  // import. Switching the filter off shows the Pro ones too.
+  const [license, setLicense] = useState(
+    activated?.product_status?.item_id === 13 ? "" : "free"
+  );
   // "" = every page; the template server lists V4 pages first.
   const [builder, setBuilder] = useState("");
   const [selectedCategory, setSelectedCategory] = useState([]);
@@ -211,7 +218,7 @@ const StaterTemplate = () => {
         <>
           {loading && !allTemplate?.templates?.length ? (
             <div className="flex justify-center items-center h-[10vh]">
-              <p className="text-lg font-semibold">Loading...</p>
+              <p className="text-lg font-semibold">{__( "Loading...", "animation-addons-for-elementor" )}</p>
             </div>
           ) : (
             <TemplateRightContent
@@ -226,7 +233,7 @@ const StaterTemplate = () => {
           )}
           {loading && allTemplate?.templates?.length ? (
             <div className="flex justify-center items-center h-[25vh]">
-              <p className="text-lg font-semibold">Loading...</p>
+              <p className="text-lg font-semibold">{__( "Loading...", "animation-addons-for-elementor" )}</p>
             </div>
           ) : (
             ""

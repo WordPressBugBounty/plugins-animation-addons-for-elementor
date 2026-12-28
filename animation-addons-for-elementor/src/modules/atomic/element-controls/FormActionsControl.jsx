@@ -90,7 +90,8 @@ const GENERAL_TAGS = [
   "{{submission.date}}",
 ];
 
-const restRoot = () => window.wpApiSettings?.root || "/wp-json/";
+const isProActive = () => !!window.AAE_PRESET_CONFIG?.proActive;
+const restRoot = () => window.wpApiSettings?.root || window.AAE_PRESET_CONFIG?.restRoot || "";
 const restNonce = () => window.wpApiSettings?.nonce || "";
 
 const callAdminRest = async (path, body) => {
@@ -240,7 +241,8 @@ const typeOfContainer = (container) => {
 };
 
 const stripHtml = (html) => {
-  const div = document.createElement("div");
+  // A separate, inert document: nothing inside it loads or runs.
+  const div = document.implementation.createHTMLDocument("").createElement("div");
   div.innerHTML = String(html || "");
   return (div.textContent || "").trim();
 };
@@ -904,10 +906,15 @@ export function FormActionsControl({ label }) {
           {[
             { key: "admin_email", label: __("Email", "animation-addons-for-elementor") },
             { key: "auto_reply", label: __("Auto Reply", "animation-addons-for-elementor") },
-            { key: "integrations", label: __("Integrations", "animation-addons-for-elementor") },
+            // Integrations and Create User run in the Pro plugin.
+            ...(isProActive()
+              ? [{ key: "integrations", label: __("Integrations", "animation-addons-for-elementor") }]
+              : []),
             { key: "webhook", label: __("Webhook", "animation-addons-for-elementor") },
             { key: "redirect", label: __("Redirect", "animation-addons-for-elementor") },
-            { key: "create_user", label: __("Create User", "animation-addons-for-elementor") },
+            ...(isProActive()
+              ? [{ key: "create_user", label: __("Create User", "animation-addons-for-elementor") }]
+              : []),
           ].map(({ key, label: tabLabel }) => {
             // The "integrations" tab has no config block of its own — its dot
             // lights when ANY email-marketing provider block is enabled.
@@ -1071,7 +1078,6 @@ export function FormActionsControl({ label }) {
                   {integrations.map((item) => (
                     <MenuItem key={item.id} value={item.id}>
                       {item.label}
-                      {!item.pro && ` — ${__("Pro", "animation-addons-for-elementor")}`}
                     </MenuItem>
                   ))}
                 </Select>
@@ -1084,13 +1090,6 @@ export function FormActionsControl({ label }) {
                     {__("Checking connection…", "animation-addons-for-elementor")}
                   </Typography>
                 </Stack>
-              )}
-
-              {!intLoading && providerInfo && !providerInfo.pro && (
-                <Alert severity="info">
-                  {/* translators: %s: provider name */}
-                  {sprintf(__("%s needs the Pro add-on to sync contacts.", "animation-addons-for-elementor"), providerInfo.label)}
-                </Alert>
               )}
 
               {!intLoading && providerInfo && providerInfo.pro && !providerInfo.connected && (

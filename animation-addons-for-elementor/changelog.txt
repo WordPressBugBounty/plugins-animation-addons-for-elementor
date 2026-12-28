@@ -1,6 +1,75 @@
 
 == Changelog ==
 
+= 🌀 Animation Addons for Elementor v4.2.21 – 28th December 2026
+
+  - **Added:** Pages list: "Reduce Elementor data" on large Elementor pages. It removes empty settings that change nothing, so the page looks the same and saves with a much smaller request. The original is kept as a backup, with "Restore original Elementor data" in the same row.
+  - **Fixed:** Saving a page built from template library sections could fail with "413 Request Entity Too Large" on hosts that limit the request size (for example XServer's firewall). Inserted V3 sections no longer carry thousands of empty settings: a 7-section page went from 2.2 MB to 527 KB.
+  - **Fixed:** Inserting a V3 section from the template library no longer sends the whole template file from the browser to your site; the site downloads it itself. If that is not possible, the old way is used.
+  - **Fixed:** Translations: the dashboard, setup wizard, Page Import and CPT Builder screens can now be translated. Their text was hardcoded in English, and translations made with Loco Translate or on translate.wordpress.org were not loaded for these screens.
+  - **Fixed:** Dashboard on right-to-left sites (Persian, Arabic, Hebrew, Urdu): the notification panel and other side panels open from the left, so the WordPress menu no longer covers their title and close button.
+  - **Fixed:** Animated Heading: Persian, Arabic and Urdu letters stay joined in character animations when Animation Addons Pro 4.5.3 or newer is active.
+
+= 🌀 Animation Addons for Elementor v4.2.20 – 22nd December 2026
+
+  - **Removed:** Code Snippets is no longer part of the free plugin. Snippets you saved are kept, not deleted, and run again with Animation Addons Pro 4.5.2 or newer. Administrators of a site with saved snippets see a short notice that can be dismissed.
+  - **Changed:** Template library in the editor: the preview shows a picture of the template, with a button that opens the live demo in a new tab. The demo site is no longer shown inside the editor.
+  - **Changed:** Settings backup: a restored backup file is now checked and cleaned at every level, names and values, before anything is saved.
+  - **Changed:** Dashboard: the tutorial videos open on YouTube in a new tab instead of playing inside the admin.
+  - **Changed:** Starter templates, the plugin installer and the Mailchimp form settings now clean every name and value of the data they receive, at every level, before they use or save it.
+
+= 🌀 Animation Addons for Elementor v4.2.19 – 20th December 2026
+
+  - **Added:** Atomic (V4): settings that have a help text show a help icon next to their name. Hover over it, or reach it with the keyboard, to read the text.
+  - **Added:** Atomic (V4): a "Read the guide" link at the bottom of the panel opens the guide of the selected widget in a new tab.
+  - **Changed:** "Stop loading" is now at the top of Starter Templates, Page Import, the template library in the editor and the presets window. Before, it was below the list and hard to reach, or missing in the library.
+  - **Changed:** Atomic (V4): the Presets box in the panel has a clearer design and shows how many designs there are.
+  - **Changed:** Page Import: the logo goes back to the page list, like the "Back to page" button.
+  - **Changed:** Dashboard: the documentation and blog cards show the newest guides and posts.
+  - **Changed:** Opening the Setup Wizard address after the setup is complete now shows a short page with links, not an error.
+  - **Fixed:** Atomic (V4) forms: "Decimal places" of the Calculation field and "Number of stars" of the Rating field had no input box.
+  - **Fixed:** Starter templates: the site settings of a template are sanitized before they are saved.
+  - **Fixed:** Forms: the answer of your webhook is saved in the log as plain text only.
+  - **Fixed:** Starter templates: a code snippet that comes with a template is imported switched off, and only media file types are downloaded.
+  - **Fixed:** Starter templates: an import can no longer change site settings through a Customizer changeset, and code snippets of WPCode and Elementor Pro are imported as drafts.
+  - **Fixed:** Starter templates and the template library: content from our template server is cleaned before it is saved, for every user. Scripts are removed; icons, maps, styles and form fields stay.
+  - **Fixed:** Starter templates: a downloaded image is checked before it is kept, an SVG is cleaned, and script code in a Lottie file is removed.
+  - **Fixed:** Starter templates: an import no longer lowers the memory limit of a host that allows more than 1 GB.
+  - **Fixed:** Migration: a restored backup file is cleaned, for every user.
+  - **Fixed:** ZIP uploads: an archive that holds a link to another file is refused, and server settings files are never accepted from an archive or a form.
+  - **Fixed:** WordPress 7.2: an SVG icon with an open tag, or with its own style block, no longer hides the rest of the template.
+  - **Fixed:** Pages and imported templates keep see-through colors and pictures that are written into the HTML.
+  - **Fixed:** CPT Builder, Custom Fonts, Scroll Smoother and dashboard settings: the saved data is now also sanitized after it is decoded, and the CPT Builder only changes its own entries.
+  - **Fixed:** Category colors: only real color values are saved and printed.
+  - **Fixed:** Theme Builder: a new popup saved its effect as the click selector.
+  - **Fixed:** Custom Icons and Custom Fonts: uploaded icon names are cleaned, and the requests only accept an icon pack or a font.
+  - **Fixed:** Loop Builder: "Edit Template" right after a template is made opened it without the page, so there was no "Save & Back" button.
+  - **Fixed:** Starter templates, Forms and the Loop Builder no longer expect the default folders of WordPress, so they also work when WordPress is in a subfolder or the uploads folder is somewhere else.
+  - **Fixed:** Atomic (V4): removing an element in the editor could cause a JavaScript error when Animation Addons Pro was not active.
+  - **Fixed:** Template library in the editor: with Animation Addons Pro installed but not active, the button now says "Activate" and no longer "Go Premium".
+  - **Fixed:** Dashboard: the documentation link of Liquid Glass opened a page that does not exist.
+
+= 🌀 Animation Addons for Elementor v4.2.18 – 19th December 2026
+
+  - **Changed:** Starter templates, page import, the template library in the editor and the widget presets now ask an administrator before they contact our servers. You can stop the connection at any time. After the update, press Allow once to load them again.
+  - **Changed:** The permission screens have a new design.
+  - **Changed:** The dashboard no longer loads blog posts from our website by itself.
+  - **Changed:** The offer banner shows only on the plugin's own screens, and the WordPress admin footer is visible again.
+  - **Changed:** Atomic (V4) forms: Multi-step forms and the Country, Password, Range, Rating, Calculation, Step, Next and Previous fields are now free, with no limits.
+  - **Changed:** Atomic (V4) sliders have no slide limit any more, and Loop Grid can show up to 50 posts per page.
+  - **Added:** Forms: Google reCAPTCHA v3 now works in the free plugin, with your own Google keys.
+  - **Changed:** Settings that only work with Animation Addons Pro are no longer shown in the editor and the dashboard without Pro. Settings you already saved are kept.
+  - **Changed:** Starter templates and Page Import open on the free designs when Animation Addons Pro is not active. Pro designs are still in the list when you switch the filter to All, and their button says "Get Pro".
+  - **Changed:** Code Snippet uses the code editor that comes with WordPress.
+  - **Changed:** Setup wizard: the box that installs MotionKit is no longer ticked by default.
+  - **Security:** A demo import can only change the plugin's own settings, ZIP files are checked before they are unpacked, and answers from other services are cleaned before they are saved.
+  - **Fixed:** Atomic (V4): the Liquid Glass help texts and the corner rounding of its presets, which were missing in 4.2.17.
+  - **Fixed:** A database timeout on sites with very long Elementor pages.
+  - **Fixed:** Pages imported from an Elementor 4 template loaded slowly, because every icon was downloaded again on each view. Each icon is now downloaded once and kept on your site.
+  - **Fixed:** Importing a starter template could switch off widgets and extensions that were already on. An import now only switches things on.
+  - **Fixed:** Custom Icons: two upload errors showed a wrong message.
+  - **Fixed:** WPML: the texts of the Loop Grid, Video Posts Tab, Weather and Image Accordion button can be translated.
+
 = 🌀 Animation Addons for Elementor v4.2.17 – 14th December 2026
 
   - **Changed:** Setup wizard: rebuilt as seven short steps (Welcome, Widgets & Extensions, Templates, Elementor MCP, Go Pro, MotionKit, Finish; Go Pro is skipped when Pro is active). It opens once, right after activation, instead of taking over the plugin's settings page on every visit until it was finished. An unfinished wizard stays one click away under the "Setup" menu item.
@@ -10,13 +79,13 @@
   - **Added:** Atomic (V4): a child-items control, so widgets made of repeating cards (used by Pro's Morph Slider and Cylinder Gallery) can add, remove and reorder their items from the panel.
   - **Changed:** Tested with WordPress 7.2.
 
-= 🌀 Animation Addons for Elementor v4.2.16 – 3rd December 2026
+= 🌀 Animation Addons for Elementor v4.2.16 – 6th December 2026
 
   - **Fixed:** A critical error on PHP 7.4 right after activation (Advanced Heading, Atomic V4): public pages and the Elementor editor stopped with "Cannot make non static method ... sanitize_children() static". PHP 8 and newer were not affected.
 
 = 🌀 Animation Addons for Elementor v4.2.15 – 2nd December 2026
 
-  - **Added:** Atomic (V4): Liquid Glass extension for Flexbox, Div Block and Grid. A frosted, light-bending glass surface with 8 presets (Frosted, Liquid Lens, Ripple, Crystal, Wave, Prism, Soft Blur, Jelly), glow, border and radius, set per device. Outside Chrome-based browsers it falls back to a plain blur. Its script loads only on pages that use it.
+  - **Added:** Atomic (V4): Liquid Glass extension for Flexbox, Div Block and Grid. A frosted, light-bending glass surface with 8 presets (Frosted, Liquid Lens, Ripple, Crystal, Wave, Prism, Soft Blur, Jelly), glow, border and radius, set per device. One switch is the whole set-up: the chosen style brings its own blur and corner rounding, so the glass looks right before anything is adjusted. Every field explains itself on its "?" mark, including what the glass needs behind it to be visible. Outside Chrome-based browsers it falls back to a plain blur. Its script loads only on pages that use it.
   - **Added:** Dashboard, AI Configuration: a "Connected apps" list shows which AI apps (Claude, ChatGPT, Cursor and others) already use this site, whether each one is connected or idle, when it was last used, and when an unused token will be removed. Each connection has a Disconnect button. Administrators see every user's connections, other users see their own.
 
 = 🌀 Animation Addons for Elementor v4.2.14 – 24th November 2026

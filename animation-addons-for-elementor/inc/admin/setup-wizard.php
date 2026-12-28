@@ -56,9 +56,6 @@ class Aaeaddon_Setup_Wizard_Init
 		add_action('admin_menu', [$this, 'add_menu'], 999);
 		add_action('admin_enqueue_scripts', [$this, 'enqueue_scripts']);
 
-		// Hook to check the admin screen after it's loaded
-		add_action('current_screen', [$this, 'maybe_remove_admin_footer']);
-
 		// Step 1: the usage-data answer. Step 6: the opt-in MotionKit install.
 		add_action('wp_ajax_aaeaddon_wizard_usage_optin', [$this, 'ajax_usage_optin']);
 		add_action('wp_ajax_aaeaddon_wizard_install_motionkit', [$this, 'ajax_install_motionkit']);
@@ -102,8 +99,6 @@ class Aaeaddon_Setup_Wizard_Init
 			wp_send_json_error( array( 'message' => esc_html__( 'You do not have permission to install plugins.', 'animation-addons-for-elementor' ) ) );
 		}
 
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-
 		$file = $this->find_plugin_file( 'motionkit' );
 
 		if ( '' === $file ) {
@@ -111,8 +106,7 @@ class Aaeaddon_Setup_Wizard_Init
 				wp_send_json_error( array( 'message' => esc_html__( 'This site does not allow installing plugins. You can install MotionKit from WordPress.org yourself.', 'animation-addons-for-elementor' ) ) );
 			}
 
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
+			// admin-ajax.php loads the rest of the admin API. These two it does not.
 			require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
 			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 
@@ -168,23 +162,6 @@ class Aaeaddon_Setup_Wizard_Init
 		}
 
 		return '';
-	}
-
-	/**
-	 * Remove Admin Footer Text if on the correct page.
-	 */
-	public function maybe_remove_admin_footer($screen)
-	{
-
-		if (!is_object($screen) || empty($screen->id)) {
-			return;
-		}
-
-		//if ($screen->id === 'animation-addon_page_aaeaddon_setup_page') {
-		if ($screen && strpos($screen->id, '_page_aaeaddon_setup_page') !== false) {
-			add_filter('admin_footer_text', '__return_empty_string');
-			add_filter('update_footer', '__return_empty_string', 11);
-		}
 	}
 
 	/**
@@ -261,6 +238,7 @@ class Aaeaddon_Setup_Wizard_Init
 			AAEADDON_VERSION,
 			true
 		);
+		wp_set_script_translations('wcf-admin', 'animation-addons-for-elementor', AAEADDON_PATH . 'languages');
 
 		// Count extensions & widgets
 		aaeaddon_get_total_config_elements_by_key($config['extensions'], $total_extensions);

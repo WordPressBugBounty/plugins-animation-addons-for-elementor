@@ -26,6 +26,11 @@ class Layout_Import_Api {
 						throw new \Exception( esc_html__( 'Post not found', 'animation-addons-for-elementor' ) );
 					}
 
+					// `edit_posts` alone would let a user name a post that is not theirs.
+					if ( ! current_user_can( 'edit_post', $editor_post_id ) ) {
+						throw new \Exception( 'Access Denied' );
+					}
+
 					\Elementor\Plugin::instance()->db->switch_to_post( $editor_post_id );
 				}
 		
@@ -70,6 +75,11 @@ class Layout_Import_Api {
 
 					if ( ! get_post( $editor_post_id ) ) {
 						throw new \Exception( esc_html__( 'Post not found', 'animation-addons-for-elementor' ) );
+					}
+
+					// `edit_posts` alone would let a user name a post that is not theirs.
+					if ( ! current_user_can( 'edit_post', $editor_post_id ) ) {
+						throw new \Exception( 'Access Denied' );
 					}
 
 					\Elementor\Plugin::instance()->db->switch_to_post( $editor_post_id );
@@ -159,6 +169,9 @@ class Layout_Import_Api {
 		if ( ! is_array( $content ) || empty( $content ) ) {
 			throw new \Exception( esc_html__( 'Template does not have any content', 'animation-addons-for-elementor' ) );
 		}
+
+		// The block came from the template server.
+		$content = Remote_Html::clean( $content );
 
 		// A single root arrives as an object; the walkers want a list.
 		if ( isset( $content['elType'] ) ) {
@@ -465,6 +478,16 @@ class Layout_Import_Api {
 	}
 
 	private function get_template_data( array $args ) {
+		// The browser hands over the file it got from the template server.
+		if ( isset( $args['json_data'] ) ) {
+			$args['json_data'] = Remote_Html::clean( $args['json_data'] );
+		}
+
+		// Or only the file's address; Library_Source checks it against the library host.
+		if ( isset( $args['json_url'] ) ) {
+			$args['json_url'] = is_string( $args['json_url'] ) ? esc_url_raw( $args['json_url'], [ 'http', 'https' ] ) : '';
+		}
+
 		$source = new Library_Source();
 		$data   = $source->get_data( $args );       
 		return $data;

@@ -15,17 +15,23 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/button";
+import { useActivate } from "@/hooks/app.hooks";
 import { Search } from "lucide-react";
+import { __ } from "@wordpress/i18n";
 
 const StaterTemplate = () => {
   const viewportRef = useRef(null);
   const prevScrollTop = useRef(0);
   const [hasReachedBottom, setHasReachedBottom] = useState(false);
+  const { activated } = useActivate();
   const [metaData, setMetaData] = useState({
     searchKey: "",
     // No builder filter on first load: the template server lists every
     // template, V4 ones FIRST, then V3 in its sort order.
-    filterData: {},
+    // Without Pro the list opens on the free templates, the ones this site can
+    // import. "All" in the filter shows the Pro ones too.
+    filterData:
+      activated?.product_status?.item_id === 13 ? {} : { mode: "free" },
     pageNum: 1,
     tempSelectedCategory: [],
     selectedCategory: [],
@@ -220,7 +226,7 @@ const StaterTemplate = () => {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Toggle
-                      aria-label="Wishlist"
+                      aria-label={__("Wishlist", "animation-addons-for-elementor")}
                       pressed={metaData?.filterData?.wishlist}
                       onPressedChange={(value) =>
                         setMetaData((pre) => ({
@@ -256,7 +262,7 @@ const StaterTemplate = () => {
                     </Toggle>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>Wishlist</p>
+                    <p>{__("Wishlist", "animation-addons-for-elementor")}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -287,7 +293,7 @@ const StaterTemplate = () => {
         <div className="px-8 py-[80px] bg-[#F9F9F9] rounded-[30px]">
           {loading && !allTemplate?.templates?.length ? (
             <div className="flex justify-center items-center h-screen">
-              <p className="text-lg font-semibold">Loading...</p>
+              <p className="text-lg font-semibold">{__("Loading...", "animation-addons-for-elementor")}</p>
             </div>
           ) : (
             <TemplateRightContent
@@ -298,7 +304,7 @@ const StaterTemplate = () => {
           )}
           {loading && allTemplate?.templates?.length ? (
             <div className="flex justify-center items-center h-[25vh]">
-              <p className="text-lg font-semibold">Loading...</p>
+              <p className="text-lg font-semibold">{__("Loading...", "animation-addons-for-elementor")}</p>
             </div>
           ) : (
             ""

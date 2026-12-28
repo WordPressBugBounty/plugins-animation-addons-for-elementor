@@ -87,7 +87,6 @@ class CustomCpt_Cpt_Admin {
     public function __construct() {
         add_action( 'admin_menu', [ $this, 'register_sub_menu' ], 30 );
         add_action( 'admin_enqueue_scripts', [ $this, 'admin_scripts' ] );
-        add_action( 'current_screen', [ $this, 'remove_admin_footer_text' ] );
         // Deprecated admin-ajax aliases (a cached admin bundle posts the old name) -- remove in 4.3.
         \Wealcoder\AnimationAddons\Ajax_Alias::register( 'aae_add_or_update_new_post_type_builder', 'aaeaddon_add_or_update_new_post_type_builder', [ $this, 'add_or_update_post_type' ] );
         \Wealcoder\AnimationAddons\Ajax_Alias::register( 'aae_delete_post_type_builder', 'aaeaddon_delete_post_type_builder', [ $this, 'delete_post_type' ] );
@@ -137,21 +136,6 @@ class CustomCpt_Cpt_Admin {
     }
 
     /**
-     * The CPT Builder is a full-screen app: hide WordPress's "Thank you for
-     * creating with WordPress" line and the version number under it, on this
-     * screen only.
-     *
-     * @param \WP_Screen $screen Current screen.
-     * @return void
-     */
-    public function remove_admin_footer_text( $screen ) {
-        if ( is_object( $screen ) && ! empty( $screen->id ) && false !== strpos( $screen->id, '_page_aaeaddon-cpt-builder' ) ) {
-            add_filter( 'admin_footer_text', '__return_empty_string' );
-            add_filter( 'update_footer', '__return_empty_string', 11 );
-        }
-    }
-
-    /**
      * Register submenu
      *
      * Adds a submenu under a parent menu.
@@ -196,7 +180,7 @@ class CustomCpt_Cpt_Admin {
         $id        = isset( $_POST['post_type_id'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type_id'] ) ) : null;
         $post_meta = isset( $_POST['post_meta'] ) ? sanitize_text_field( wp_unslash( $_POST['post_meta'] ) ) : null;
         $title     = isset( $_POST['post_type_title'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type_title'] ) ) : null;
-        $post_meta = json_decode($post_meta ?? '{}', true);
+        $post_meta = aaeaddon_clean_decoded( json_decode($post_meta ?? '{}', true) );
 
        if(is_null($id)) {
         
@@ -212,7 +196,7 @@ class CustomCpt_Cpt_Admin {
         $data         = CustomCpt_Lite::instance()->latest_data($this->post_type);
         $data['post'] = $createdPost;
         wp_send_json_success( $data );
-       }else if(is_numeric($id)) {
+       }else if(is_numeric($id) && $this->post_type === get_post_type( (int) $id )) {
         $my_post = array(
             'ID'           => $id,
             'post_title'   =>  wp_kses_post( $title )         
@@ -233,7 +217,7 @@ class CustomCpt_Cpt_Admin {
         \Wealcoder\AnimationAddons\Compat\Key_Bridge::delete_option( $this->cache_key );
         $id = isset( $_POST['post_type_id'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type_id'] ) ) : null;
        
-        if(is_numeric($id)){
+        if(is_numeric($id) && $this->post_type === get_post_type( (int) $id )){
             wp_delete_post($id);
             delete_post_meta($id, $this->meta_key);
         }
@@ -299,7 +283,7 @@ class CustomCpt_Cpt_Admin {
         $id            = isset( $_POST['taxonomy_id'] ) ? sanitize_text_field( wp_unslash( $_POST['taxonomy_id'] ) ) : null;
         $taxonomy_meta = isset( $_POST['taxonomy_meta'] ) ? sanitize_text_field( wp_unslash( $_POST['taxonomy_meta'] ) ) : null;
         $title         = isset( $_POST['taxonomy_title'] ) ? sanitize_text_field( wp_unslash( $_POST['taxonomy_title'] ) ) : null;
-        $taxonomy_meta = json_decode($taxonomy_meta, true);
+        $taxonomy_meta = aaeaddon_clean_decoded( json_decode($taxonomy_meta ?? '{}', true) );
      
        if(is_null($id)) { 
         $my_taxonomy = array(
@@ -315,7 +299,7 @@ class CustomCpt_Cpt_Admin {
         $data['post']    = $createdTaxonomy;
         wp_send_json_success( $data );
         
-       } else if(is_numeric($id)) {
+       } else if(is_numeric($id) && $this->tax_type === get_post_type( (int) $id )) {
         $my_taxonomy = array(
             'ID'           => $id,
             'post_title'   =>  wp_kses_post( $title ),           
@@ -337,7 +321,7 @@ class CustomCpt_Cpt_Admin {
         }
 
         $id = isset( $_POST['taxonomy_id'] ) ? sanitize_text_field( wp_unslash( $_POST['taxonomy_id'] ) ) : null;
-        if(is_numeric($id)){
+        if(is_numeric($id) && $this->tax_type === get_post_type( (int) $id )){
             wp_delete_post($id);          
             delete_post_meta($id, $this->tax_meta_key);
         }
@@ -417,6 +401,7 @@ class CustomCpt_Cpt_Admin {
                 AAEADDON_VERSION,
                 true
             );
+            wp_set_script_translations( 'wcf-addon-pro-cpt-builder', 'animation-addons-for-elementor', AAEADDON_PATH . 'languages' );
 
             wp_localize_script( 'wcf-addon-pro-cpt-builder', 'WCF_ADDONS_ADMIN', [
                 'ajaxurl'   => admin_url( 'admin-ajax.php' ),

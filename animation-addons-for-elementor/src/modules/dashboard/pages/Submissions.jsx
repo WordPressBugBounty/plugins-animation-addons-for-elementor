@@ -480,7 +480,7 @@ const SubmissionsTab = ({ presetFormKey }) => {
                 }
               />
             </TableHead>
-            <TableHead>ID</TableHead>
+            <TableHead>{__("ID", "animation-addons-for-elementor")}</TableHead>
             <TableHead>{__("Preview", "animation-addons-for-elementor")}</TableHead>
             <TableHead>{__("Form", "animation-addons-for-elementor")}</TableHead>
             <TableHead>{__("Status", "animation-addons-for-elementor")}</TableHead>
@@ -897,9 +897,9 @@ const JobsTab = () => {
 /* ------------------------------------------------------------------ */
 
 const ISSUE_LABELS = {
-  no_active_schema: "No active schema",
-  page_missing: "Page missing/trashed",
-  failed_jobs: "Failed jobs",
+  no_active_schema: __("No active schema", "animation-addons-for-elementor"),
+  page_missing: __("Page missing/trashed", "animation-addons-for-elementor"),
+  failed_jobs: __("Failed jobs", "animation-addons-for-elementor"),
 };
 
 const HealthTab = ({ onViewSubmissions }) => {
@@ -924,7 +924,7 @@ const HealthTab = ({ onViewSubmissions }) => {
         </p>
         <p className="mt-1">
           {__(
-            "Form file uploads live under wp-content/uploads/aae-forms/. The bundled .htaccess blocks direct downloads on Apache, but nginx ignores .htaccess — add this to your server config (then reload nginx):",
+            "Form file uploads live in the aae-forms folder of your uploads folder. The bundled .htaccess blocks direct downloads on Apache, but nginx ignores .htaccess — add this to your server config (then reload nginx):",
             "animation-addons-for-elementor"
           )}
         </p>
@@ -1026,9 +1026,9 @@ const HealthTab = ({ onViewSubmissions }) => {
 /**
  * One connect card per catalog provider. The API key is a GLOBAL setting
  * (one per provider, site-wide) — NOT per form; per-form list + mapping
- * live in the editor's form Actions dialog. Free ships this UI + key save;
- * the real validate/list/sync is Pro, so a provider with `pro:false` shows
- * a "Requires Pro" badge and saving reports the key unverified.
+ * live in the editor's form Actions dialog. `pro` is true when the separate
+ * Pro plugin supplies the provider; without it the card only says where the
+ * integration comes from and has no key field.
  */
 const IntegrationCard = ({ item, onChanged }) => {
   const [value, setValue] = useState("");
@@ -1055,6 +1055,29 @@ const IntegrationCard = ({ item, onChanged }) => {
     }
   };
 
+  if (!item.pro) {
+    return (
+      <div className="min-w-0 rounded-xl border bg-background p-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-background-secondary text-text-secondary">
+            <Plug className="h-5 w-5" />
+          </span>
+          <h3 className="text-base font-semibold">{item.label}</h3>
+        </div>
+        <p className="mt-3 text-sm text-text-secondary">
+          {sprintf(
+            /* translators: %s: name of an email service, for example Brevo */
+            __(
+              "The %s integration comes with the separate Animation Addons Pro plugin.",
+              "animation-addons-for-elementor"
+            ),
+            item.label
+          )}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-w-0 rounded-xl border bg-background p-5 transition-shadow hover:shadow-widget-card">
       <div className="flex items-start justify-between gap-3">
@@ -1065,19 +1088,12 @@ const IntegrationCard = ({ item, onChanged }) => {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-semibold">{item.label}</h3>
-              {!item.pro && (
-                <span className="inline-flex items-center rounded-full bg-[linear-gradient(180deg,#FFA184_0%,#F2754F_100%)] px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {__("PRO", "animation-addons-for-elementor")}
-                </span>
-              )}
             </div>
             <p className="mt-0.5 text-sm text-text-secondary">
               {connected ? (
                 <span className="inline-flex items-center gap-1 text-emerald-600">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {item.pro
-                    ? __("Connected", "animation-addons-for-elementor")
-                    : __("Key saved — verify with Pro", "animation-addons-for-elementor")}
+                  {__("Connected", "animation-addons-for-elementor")}
                 </span>
               ) : (
                 __("Not connected", "animation-addons-for-elementor")
@@ -1086,15 +1102,6 @@ const IntegrationCard = ({ item, onChanged }) => {
           </div>
         </div>
       </div>
-
-      {!item.pro && (
-        <p className="mt-3 rounded-lg bg-background-secondary px-3 py-2 text-xs text-text-secondary">
-          {__(
-            "Add the Pro add-on to verify the key, pick a list and sync subscribers automatically.",
-            "animation-addons-for-elementor"
-          )}
-        </p>
-      )}
 
       {item.help && item.help.text && (
         <p className="mt-3 text-xs text-text-secondary">
@@ -1176,9 +1183,8 @@ const IntegrationCard = ({ item, onChanged }) => {
 };
 
 /**
- * reCAPTCHA v3 connect card — one global site-key/secret-key pair, same
- * free-shell/pro-capability split as email-marketing providers, but a
- * distinct shape (two keys, not one) so it isn't forced into IntegrationCard.
+ * reCAPTCHA v3 connect card — one global site-key/secret-key pair. Two keys,
+ * not one, so it isn't forced into IntegrationCard.
  * Enabling it per form happens in the widget's own Bot Shield panel
  * (captcha_provider), not here — this card only manages the shared keys.
  */
@@ -1237,19 +1243,12 @@ const RecaptchaCard = ({ item, onChanged }) => {
               <h3 className="text-base font-semibold">
                 {__("reCAPTCHA v3", "animation-addons-for-elementor")}
               </h3>
-              {!item.pro && (
-                <span className="inline-flex items-center rounded-full bg-[linear-gradient(180deg,#FFA184_0%,#F2754F_100%)] px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {__("PRO", "animation-addons-for-elementor")}
-                </span>
-              )}
             </div>
             <p className="mt-0.5 text-sm text-text-secondary">
               {connected ? (
                 <span className="inline-flex items-center gap-1 text-emerald-600">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  {item.pro
-                    ? __("Connected", "animation-addons-for-elementor")
-                    : __("Keys saved — verify with Pro", "animation-addons-for-elementor")}
+                  {__("Connected", "animation-addons-for-elementor")}
                 </span>
               ) : (
                 __("Not connected", "animation-addons-for-elementor")
@@ -1258,15 +1257,6 @@ const RecaptchaCard = ({ item, onChanged }) => {
           </div>
         </div>
       </div>
-
-      {!item.pro && (
-        <p className="mt-3 rounded-lg bg-background-secondary px-3 py-2 text-xs text-text-secondary">
-          {__(
-            "Add the Pro add-on to verify submissions against Google's score.",
-            "animation-addons-for-elementor"
-          )}
-        </p>
-      )}
 
       {item.help?.text && (
         <p className="mt-3 text-xs text-text-secondary">

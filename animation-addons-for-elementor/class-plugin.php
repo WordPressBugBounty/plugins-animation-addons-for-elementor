@@ -41,8 +41,6 @@ class Plugin
 	 */
 	use \Wealcoder\AnimationAddons\Aaeaddon_Extension_Widgets_Trait;
 
-	const LIBRARY_OPTION_KEY = 'aaeaddon_templates_library';
-
 	/**
 	 * Carrier handle for generated inline CSS (Custom Fonts, category colours).
 	 * Has no stylesheet of its own and is always enqueued, so inline CSS never
@@ -420,7 +418,7 @@ class Plugin
 					'nonce'          => Nonce::create( Nonce::TEMPLATE_LIBRARY ),
 					'dashboard_link' => admin_url('admin.php?page=aaeaddon_settings'),
 					'config'         => apply_filters('wcf_addons_editor_config', array()), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-					'pro_installed'  => file_exists(WP_PLUGIN_DIR . '/animation-addons-for-elementor-pro/animation-addons-for-elementor-pro'), // change below code at version 2.5.9
+					'pro_installed'  => file_exists(WP_PLUGIN_DIR . '/animation-addons-for-elementor-pro/animation-addons-for-elementor-pro.php'),
 					'pro_active' 	 => aaeaddon_pro_defined( 'VERSION' ),
 					// Whether THIS editor can insert a V4 (atomic) block: Elementor's
 					// atomic experiment is on. Decides the Version filter's default
@@ -429,12 +427,28 @@ class Plugin
 					// The block library host (AAEADDON_BLOCK_LIBRARY_URL; a staging
 					// site overrides it in wp-config.php to a local copy).
 					'block_host'       => self::block_library_host(),
+					// Nothing is read from that host before an administrator allows it.
+					'consent'          => \Wealcoder\AnimationAddons\Remote_Consent::for_js( \Wealcoder\AnimationAddons\Remote_Consent::TEMPLATES ),
 					// Which eras this site USES. Decides which version the filter
 					// opens on and one hint line — never what is listed or
 					// offered. See template_library_eras().
 					'eras'             => self::template_library_eras(),
 					'widgets_link'     => admin_url( 'admin.php?page=aaeaddon_settings&tab=widgets' ),
 					'i18n'           => array(
+						'consent_title'   => esc_html__( 'Load sections and pages from our servers?', 'animation-addons-for-elementor' ),
+						'consent_label'   => esc_html__( 'Template library', 'animation-addons-for-elementor' ),
+						'consent_browse'  => esc_html__( 'When you browse', 'animation-addons-for-elementor' ),
+						'consent_body'    => esc_html__( 'Your browser sends its IP address and your search or filter to block.animation-addons.com, and images come from there.', 'animation-addons-for-elementor' ),
+						'consent_both'    => esc_html__( 'One answer for both', 'animation-addons-for-elementor' ),
+						'consent_also'    => esc_html__( 'This also allows the starter templates on themecrowdy.com. An import there sends your site address and downloads the files of the template you chose.', 'animation-addons-for-elementor' ),
+						'consent_choice'  => esc_html__( 'You decide', 'animation-addons-for-elementor' ),
+						'consent_note'    => esc_html__( 'Nothing is sent until you allow it. You can stop it here at any time.', 'animation-addons-for-elementor' ),
+						'consent_privacy' => esc_html__( 'Privacy policy', 'animation-addons-for-elementor' ),
+						'consent_allow'   => esc_html__( 'Allow and show the library', 'animation-addons-for-elementor' ),
+						'consent_admin'   => esc_html__( 'Ask an administrator of this site to allow it.', 'animation-addons-for-elementor' ),
+						'consent_on'      => esc_html__( 'This site loads sections, pages and starter templates from our servers.', 'animation-addons-for-elementor' ),
+						'consent_stop'    => esc_html__( 'Stop loading', 'animation-addons-for-elementor' ),
+						'consent_failed'  => esc_html__( 'Could not save your choice. Reload the editor and try again.', 'animation-addons-for-elementor' ),
 						'needs_v4'        => esc_html__( 'Needs Elementor V4 (atomic elements) to insert', 'animation-addons-for-elementor' ),
 						'v4'              => esc_html__( 'V4', 'animation-addons-for-elementor' ),
 						'animated'        => esc_html__( 'Animated', 'animation-addons-for-elementor' ),
@@ -1316,8 +1330,20 @@ class Plugin
 			// can reach Finish (which completes it) and then go back a step.
 			if (get_option('aaeaddon_setup_wizard') !== 'complete' || wp_doing_ajax()) {
 				require_once AAEADDON_PATH . 'inc/admin/setup-wizard.php';
+			} else {
+				// Friendly screen when someone opens a bookmarked wizard URL after setup is complete.
+				add_action( 'admin_menu', array( $this, 'register_setup_complete_page' ), 999 );
 			}
 			require_once AAEADDON_PATH . 'inc/admin/dashboard.php';
+
+			// JS translations of the admin React screens: finds the per-source
+			// JSON files that translate.wordpress.org and Loco Translate write.
+			require_once AAEADDON_PATH . 'inc/admin/class-script-translations.php';
+			\Wealcoder\AnimationAddons\Admin\Aaeaddon_Script_Translations::init();
+
+			// "Reduce Elementor data" row action for pages saved heavy (413 on
+			// hosts with a 1 MB request limit). Offered only on big pages.
+			\Wealcoder\AnimationAddons\Elementor_Data_Slim_Tool::init();
 		}
 
 		// Only load theme builder when needed. added this condition at v-2.6.0
@@ -1326,7 +1352,6 @@ class Plugin
 		}
 
 		require_once AAEADDON_PATH . 'inc/hook.php';
-		require_once AAEADDON_PATH . 'inc/class-blacklist.php';
 		require_once AAEADDON_PATH . 'inc/ajax-handler.php';
 
 		// Loaded unconditionally, not just in admin: the front end and the Pro
@@ -1335,6 +1360,9 @@ class Plugin
 		require_once AAEADDON_PATH . 'inc/AnimationSettings/class-animation-settings.php';
 		\Wealcoder\AnimationAddons\AnimationSettings\Animation_Settings::instance();
 
+		\Wealcoder\AnimationAddons\Remote_Consent::init();
+		\Wealcoder\AnimationAddons\Moved_Feature_Notice::init();
+		\Wealcoder\AnimationAddons\Remote_Svg_Cache::init();
 		\Wealcoder\AnimationAddons\Atomic\Bootstrap::init();
 		\Wealcoder\AnimationAddons\Forms\Bootstrap::init();
 
@@ -1366,34 +1394,6 @@ class Plugin
 
 		if ($template_library_active) {
 			require_once AAEADDON_PATH . 'inc/class-template-library.php';
-		}
-
-		/*
-		 * Code Snippet — switchable from EITHER dashboard.
-		 *
-		 * Snippets are site-wide PHP/CSS/JS, nothing to do with which widget era
-		 * a page is built in, so gating them on the v3 extension list alone left
-		 * a v4-only site with no way to reach the feature. The v3 check is kept
-		 * first and unchanged, so an existing site is unaffected.
-		 *
-		 * These three includes moved down here from the is_admin() block above
-		 * purely because Atomic::instance() is only safe to call after
-		 * \Wealcoder\AnimationAddons\Atomic\Bootstrap::init() has loaded the class. Nothing in
-		 * CodeSnippet.php runs at file scope beyond its own singleton, which
-		 * registers admin_menu/ajax hooks that fire long after plugins_loaded.
-		 */
-		$code_snippet_active = aaeaddon_get_settings('aaeaddon_save_extensions', 'code-snippet')
-			|| \Wealcoder\AnimationAddons\AtomicWidgets\Atomic::instance()->is_extension_active('code-snippet');
-
-		if ($code_snippet_active) {
-			if (is_admin()) {
-				// Include CodeSnippet Admin functionality.
-				include_once AAEADDON_PATH . 'inc/CodeSnippet/CodeSnippet.php';
-			}
-
-			// Include CodeSnippet frontend functionality.
-			include_once AAEADDON_PATH . 'inc/CodeSnippet/CodeSnippetFrontend.php';
-			include_once AAEADDON_PATH . 'inc/CodeSnippet/CodeSnippetCompatibility.php';
 		}
 
 		// The four widget traits (Post_Query, Button, Slider, Nested_Slider) used to
@@ -1650,8 +1650,16 @@ class Plugin
 			</div>
 			<div class="dialog-message dialog-lightbox-message">
 				<div class="dialog-content dialog-lightbox-content">
-					<div id="elementor-template-library-preview">
-						<iframe src="{{data.template_link}}"></iframe>
+					<div id="elementor-template-library-preview" class="aaeaddon-library-preview">
+						<# if ( data.thumbnail ) { #>
+							<img class="aaeaddon-library-preview__image" src="{{ data.thumbnail }}" alt="{{ data.title }}">
+						<# } #>
+						<# if ( data.template_link ) { #>
+							<a class="aaeaddon-library-preview__live" href="{{ data.template_link }}" target="_blank" rel="noopener noreferrer">
+								<i class="eicon-preview-medium" aria-hidden="true"></i>
+								<?php echo esc_html__( 'Open live preview in a new tab', 'animation-addons-for-elementor' ); ?>
+							</a>
+						<# } #>
 					</div>
 				</div>
 				<div class="dialog-loading dialog-lightbox-loading wcf-template-library--loading" hidden>
@@ -1696,64 +1704,6 @@ class Plugin
 		);
 
 		return $template_type;
-	}
-
-	/**
-	 * Get templates data.
-	 *
-	 * This function the templates data.
-	 *
-	 * @param bool $force_update Optional. Whether to force the data retrieval or * not. Default is false.
-	 *
-	 * @return array|false Templates data, or false.
-	 * @since 1.0
-	 * @access private
-	 * @static
-	 */
-	private static function get_templates_data($force_update = false)
-	{
-
-		$cache_key      = 'aaeaddon_templates_data_' . 3.1;
-		$templates_data = get_transient($cache_key);
-
-		if ($force_update || false === $templates_data) {
-
-			$timeout = ($force_update) ? 15 : 25;
-
-			$response = wp_safe_remote_get(
-				esc_url_raw(self::$instance->api_url),
-				array(
-					'timeout' => $timeout,
-					'body'    => array(
-						// Which API version is used.
-						'api_version' => 1.1,
-						// Which language to return.
-						'site_lang'   => get_bloginfo('language'),
-					),
-				)
-			);
-
-			if (is_wp_error($response) || 200 !== (int) wp_remote_retrieve_response_code($response)) {
-				set_transient($cache_key, array(), 1 * HOUR_IN_SECONDS);
-				return false;
-			}
-
-			$templates_data = json_decode(wp_remote_retrieve_body($response), true);
-
-			if (empty($templates_data) || ! is_array($templates_data)) {
-				set_transient($cache_key, array(), 1 * HOUR_IN_SECONDS);
-
-				return false;
-			}
-
-			if (isset($templates_data['library'])) {
-				update_option(self::LIBRARY_OPTION_KEY, $templates_data['library'], 'no');
-				unset($templates_data['library']);
-			}
-			set_transient($cache_key, $templates_data, 12 * HOUR_IN_SECONDS);
-		}
-
-		return $templates_data;
 	}
 
 	public static function admin_scripts($hook)
@@ -2067,6 +2017,80 @@ class Plugin
 		add_filter('wpml_elementor_widgets_to_translate', [WPML\WPML_Manager::class, 'add_widgets_to_translate']);
 		// A translation WPML just wrote must not render from Elementor's cache of the previous one.
 		add_action('wpml_pb_finished_adding_string_translations', [WPML\WPML_Manager::class, 'invalidate_render_cache'], 20, 1);
+	}
+
+	/**
+	 * Register a hidden submenu screen for the setup wizard URL once setup is done,
+	 * so bookmarks/back-button visits show a friendly card instead of a 404 error.
+	 */
+	public function register_setup_complete_page()
+	{
+		$hook = add_submenu_page(
+			'',
+			esc_html__( 'Setup Complete — Animation Addons', 'animation-addons-for-elementor' ),
+			'',
+			'manage_options',
+			'aaeaddon_setup_page',
+			array( $this, 'render_setup_complete_page' )
+		);
+
+		// WordPress finds no title for a page without a parent menu, so the browser tab would be empty.
+		add_action( 'load-' . $hook, static function () {
+			$GLOBALS['title'] = __( 'Setup Complete — Animation Addons', 'animation-addons-for-elementor' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the title of our own page.
+		} );
+	}
+
+	/**
+	 * Render the branded "Already Set Up" card.
+	 */
+	public function render_setup_complete_page()
+	{
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'animation-addons-for-elementor' ) );
+		}
+
+		$dashboard_url = admin_url( 'admin.php?page=aaeaddon_settings' );
+		$templates_url = admin_url( 'admin.php?page=aaeaddon_settings&tab=stater-template' );
+		$plugins_url   = admin_url( 'plugins.php' );
+		?>
+		<style>
+			.aae-sd-wrap{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 140px);padding:32px 16px;box-sizing:border-box}
+			.aae-sd-card{position:relative;width:100%;max-width:520px;padding:44px 40px 36px;border-radius:20px;border:1px solid #EBE7F2;background:radial-gradient(120% 80% at 50% 0%,#FFF3EC 0%,#F7F4FF 42%,#FFFFFF 100%);box-shadow:0 24px 60px -28px rgba(28,24,54,.22),0 1px 0 rgba(255,255,255,.9) inset;text-align:center;box-sizing:border-box}
+			.aae-sd-badge{display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;margin:0 auto 20px;border-radius:50%;background:linear-gradient(135deg,#2BB673 0%,#169359 100%);box-shadow:0 0 0 8px #DDF5EA,0 14px 26px -12px rgba(22,147,89,.65);color:#fff}
+			.aae-sd-pill{display:inline-block;margin:0 0 12px;padding:4px 12px;border-radius:999px;background:rgba(232,65,24,.1);color:#D9431C;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+			.aae-sd-card h1{margin:0 0 10px;padding:0;font-size:26px;font-weight:700;line-height:1.25;letter-spacing:-.02em;color:#15151C}
+			.aae-sd-card p{margin:0 auto 28px;max-width:390px;font-size:14.5px;line-height:1.6;color:#555562}
+			.aae-sd-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:20px}
+			.aae-sd-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:11px;font-size:14px;font-weight:600;text-decoration:none;transition:transform 160ms ease,box-shadow 180ms ease,background 180ms ease,border-color 150ms ease,color 150ms ease;box-sizing:border-box}
+			.aae-sd-btn--primary{color:#fff!important;background:linear-gradient(135deg,#FF6A1A 0%,#E84118 58%,#C82B5A 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 8px 20px -8px rgba(232,65,24,.6)}
+			.aae-sd-btn--primary:hover{color:#fff!important;background:linear-gradient(135deg,#FF7D2E 0%,#F03E2E 48%,#D92B6B 100%);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 12px 24px -8px rgba(217,43,107,.6)}
+			.aae-sd-btn--secondary{color:#26262E!important;background:#fff;border:1px solid #D9D8E0}
+			.aae-sd-btn--secondary:hover{color:#E84118!important;border-color:rgba(232,65,24,.45);background:#FFF8F6;transform:translateY(-1px)}
+			.aae-sd-back{display:inline-block;font-size:13px;color:#6E6E7C!important;text-decoration:none}
+			.aae-sd-back:hover{color:#15151C!important;text-decoration:underline}
+			@media(max-width:520px){.aae-sd-card{padding:34px 22px 28px}.aae-sd-btn{width:100%}}
+		</style>
+		<div class="wrap aae-sd-wrap">
+			<div class="aae-sd-card">
+				<div class="aae-sd-badge" aria-hidden="true">
+					<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+				</div>
+				<div><span class="aae-sd-pill"><?php echo esc_html__( 'Setup Complete', 'animation-addons-for-elementor' ); ?></span></div>
+				<h1><?php echo esc_html__( 'Animation Addons is already set up', 'animation-addons-for-elementor' ); ?></h1>
+				<p><?php echo esc_html__( 'Your site is ready to go. Manage widgets, extensions, templates and settings anytime from the dashboard.', 'animation-addons-for-elementor' ); ?></p>
+				<div class="aae-sd-actions">
+					<a class="aae-sd-btn aae-sd-btn--primary" href="<?php echo esc_url( $dashboard_url ); ?>">
+						<?php echo esc_html__( 'Go to Dashboard', 'animation-addons-for-elementor' ); ?>
+						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>
+					</a>
+					<a class="aae-sd-btn aae-sd-btn--secondary" href="<?php echo esc_url( $templates_url ); ?>">
+						<?php echo esc_html__( 'Browse Templates', 'animation-addons-for-elementor' ); ?>
+					</a>
+				</div>
+				<a class="aae-sd-back" href="<?php echo esc_url( $plugins_url ); ?>"><?php echo esc_html__( 'Back to Plugins', 'animation-addons-for-elementor' ); ?></a>
+			</div>
+		</div>
+		<?php
 	}
 }
 

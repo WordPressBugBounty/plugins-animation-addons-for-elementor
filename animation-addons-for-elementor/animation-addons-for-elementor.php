@@ -3,7 +3,7 @@
  * Plugin Name:                Animation Addons
  * Description:                Animation Addons for Elementor comes with GSAP Animation Builder, Customizable Widgets, Header Footer, Single Post, Archive Page Builder, and more.
  * Plugin URI:                 https://animation-addons.com/
- * Version:                    4.2.17
+ * Version:                    4.2.21
  * Author:                     Wealcoder
  * Author URI:                 https://animation-addons.com/
  * License:                    GPL v2 or later
@@ -97,7 +97,7 @@ aaeaddon_define( 'AAEADDON_DASHBOARD_V2', true, 'WCF_ADDONS_DASHBOARD_V2' );
 /**
  * Plugin Version.
  */
-aaeaddon_define( 'AAEADDON_VERSION', '4.2.17', 'WCF_ADDONS_VERSION' );
+aaeaddon_define( 'AAEADDON_VERSION', '4.2.21', 'WCF_ADDONS_VERSION' );
 
 /**
  * Plugin File Ref.
@@ -374,14 +374,16 @@ final class Aaeaddon_Plugin {
 		}
 
 		// Seasonal banner dismiss / snooze rows: an option or a transient named
-		// after the banner's notice id (aaeaddon_notice_promo_<campaign>).
+		// after the banner's notice id (aaeaddon_notice_promo_<campaign>). And the
+		// stored icon copies of imported templates (inc/Remote_Svg_Cache.php).
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off cleanup on uninstall; the campaign ids are not known in advance.
 		$names = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
 				$wpdb->esc_like( 'aaeaddon_notice_promo_' ) . '%',
-				$wpdb->esc_like( '_transient_aaeaddon_notice_promo_' ) . '%'
+				$wpdb->esc_like( '_transient_aaeaddon_notice_promo_' ) . '%',
+				$wpdb->esc_like( '_transient_' . \Wealcoder\AnimationAddons\Remote_Svg_Cache::PREFIX ) . '%'
 			)
 		);
 		foreach ($names as $name) {

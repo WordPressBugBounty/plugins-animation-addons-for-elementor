@@ -141,7 +141,6 @@ final class Atomic
 		'custom-fonts',
 		'custom-cpt',
 		'custom-icon',
-		'code-snippet',
 		// Pro-owned: the OR gate is Pro's (Fields\Bootstrap::enabled()); free
 		// only carries the card. AI & Connections has no card: it is always on
 		// with Pro (Platform\Bootstrap::enabled()).
@@ -740,6 +739,39 @@ final class Atomic
 		return $cache;
 	}
 
+	/**
+	 * Documentation page per Elementor element type, for the editor panel.
+	 *
+	 * A structural child (a form field, a slide) has no page of its own and
+	 * shows its parent's, unless its registry entry names one. Types without any
+	 * page are left out.
+	 *
+	 * @return array<string,string> element type (`e-aae-…`) => URL
+	 */
+	public function get_doc_urls(): array
+	{
+		$registry = $this->get_widgets_registry();
+		$parents  = $this->widget_parent_map();
+		$urls     = [];
+
+		foreach (array_keys($registry + $parents) as $slug) {
+			$url   = '';
+			$owner = $slug;
+
+			// A part can sit inside another part; three steps reach every widget.
+			for ($step = 0; ! $url && null !== $owner && $step < 3; $step++) {
+				$url   = $registry[$owner]['doc_url'] ?? '';
+				$owner = $parents[$owner] ?? null;
+			}
+
+			if ($url) {
+				$urls['e-' . $slug] = $url;
+			}
+		}
+
+		return $urls;
+	}
+
 	public function is_widget_active(string $slug): bool
 	{
 		// Asked for every slug of every registration and asset loop, and it
@@ -911,7 +943,16 @@ final class Atomic
 	public function extensions_registry(): array
 	{
 		if (null === $this->extensions_registry) {
-			$this->extensions_registry = require __DIR__ . '/registry/extensions.php';
+			/**
+			 * Filters the extension cards of the Atomic dashboard.
+			 *
+			 * Lets an add-on (Animation Addons Pro) add the card of an
+			 * extension it ships itself, so the card can be switched and
+			 * saved like the ones listed here.
+			 *
+			 * @param array<string,array> $registry slug => card.
+			 */
+			$this->extensions_registry = (array) apply_filters('aaeaddon/atomic/extensions_registry', require __DIR__ . '/registry/extensions.php');
 		}
 
 		return $this->extensions_registry;
@@ -962,16 +1003,6 @@ final class Atomic
 
 		add_action('elementor/widgets/register', [$this, 'register_widgets']);
 		add_action('elementor/elements/elements_registered', [$this, 'register_elements']);
-
-		// Locked upsell cards for the Pro-owned atomic widgets, so a free site's
-		// panel shows what it is missing instead of eight silently absent cards.
-		// Registered right beside the real registration because it answers the
-		// same question from the other side: whatever those two hooks did NOT
-		// register is exactly what Pro_Promotion advertises. Hand-required — the
-		// PSR-4 map expects a class-named file, and this one follows the
-		// class-*.php convention its neighbours use.
-		require_once AAEADDON_PATH . 'inc/AtomicWidgets/class-pro-promotion.php';
-		(new Pro_Promotion())->register();
 
 		// Advanced Heading's `content` prop changed shape (string → html-v3) on
 		// 2026-08-04. Registered UNCONDITIONALLY, not behind is_widget_active():
@@ -1716,10 +1747,8 @@ final class Atomic
 				'has_script' => false,
 			],
 			// --- Loop Filters (M2) -------------------------------------
-			// The visitor-facing half. Classes ship FREE and are ALWAYS
-			// registered, because an element type nobody registers is deleted
-			// from every saved page on the next save; the paid behaviour is
-			// gated at runtime through Pro_Gate instead.
+			// The visitor-facing half. Always registered, because an element type
+			// nobody registers is deleted from every saved page on the next save.
 			'aae-a-loop-layout' => [
 				'class' => '\Wealcoder\AnimationAddons\AtomicWidgets\Widgets\LoopGrid\Aaeaddon_A_Loop_Layout',
 				'file' => 'Widgets/LoopGrid/class-aae-a-loop-layout.php',
@@ -3032,51 +3061,6 @@ final class Atomic
 	}
 
 	/**
-	 * Slides an unlicensed site may author in either slider.
-	 *
-	 * Lives HERE, not on Aaeaddon_A_Loop_Grid_Slider, because Assets.php has to ship
-	 * it to the editor on every load and that widget's class is only required
-	 * when the widget is switched on — reading it there would fatal on a site
-	 * that has the slider disabled.
-	 *
-	 * PANEL ONLY. Nothing downstream of a saved value consults it, so a slider
-	 * built with more slides keeps rendering all of them if the licence lapses.
-	 */
-	const FREE_SLIDE_LIMIT = 3;
-
-	/**
-	 * Where every in-editor upsell sends the user.
-	 *
-	 * One constant because two of them drifting is not a hypothetical: the
-	 * dashboard already reaches the site root in some places and /pricing/ in
-	 * others, which is how a campaign link ends up half-applied. Anything new
-	 * that upsells from inside the editor should read this rather than typing
-	 * the URL again.
-	 */
-	const UPGRADE_URL = 'https://animation-addons.com/pricing/';
-
-	/**
-	 * Is there a Pro plugin here with a VALID licence?
-	 *
-	 * The same gate Pro puts on its own include_files(), so it answers the only
-	 * question that matters downstream: will Pro's code actually run. Absent
-	 * function means either no Pro at all or one too old to have it, and both
-	 * are correctly "no".
-	 *
-	 * Licence-only, with NO version floor: it answers "has this customer
-	 * paid", which is the only question a feature gate needs. Anything that
-	 * must ALSO know "is the Pro here new enough" has to check
-	 * aaeaddon_pro_constant( 'VERSION' ) itself rather than widening this.
-	 *
-	 * Pro memoises the underlying option read in a static, so repeat calls are
-	 * free.
-	 */
-	public static function pro_licensed(): bool
-	{
-		return function_exists('wcf__addons__pro__status') && (bool) wcf__addons__pro__status();
-	}
-
-	/**
 	 * Is the CODE for this atomic widget present on disk?
 	 *
 	 * The registry-entry half and the file half are both required and mean
@@ -3089,8 +3073,7 @@ final class Atomic
 	 *
 	 * Deliberately NOT is_widget_active(): that answers whether the user
 	 * switched it on, which is their choice and not a missing-code condition.
-	 * Pro_Promotion needs exactly this split, so that a widget somebody turned
-	 * off in the dashboard is not advertised back at them as a paid upgrade.
+	 * The Pro plugin reads this for its own site report.
 	 */
 	public function widget_code_present(string $slug): bool
 	{
@@ -3256,13 +3239,12 @@ final class Atomic
 			return;
 		}
 
-		$js = <<<'JS'
-(function(){
-var S='.aae-a-menu[data-breakpoint]';
+		$js = '(function(){
+var S=\'.aae-a-menu[data-breakpoint]\';
 function sync(el){
-	var bp=parseInt(el.getAttribute('data-breakpoint'),10);
+	var bp=parseInt(el.getAttribute(\'data-breakpoint\'),10);
 	if(!isFinite(bp)){bp=768;}
-	el.classList.toggle('aae-a-menu--mobile',window.innerWidth<=bp);
+	el.classList.toggle(\'aae-a-menu--mobile\',window.innerWidth<=bp);
 }
 function all(){
 	var n=document.querySelectorAll(S),i=0;
@@ -3273,7 +3255,7 @@ function schedule(){
 	if(f){return;}
 	f=requestAnimationFrame(function(){f=0;all();});
 }
-if(typeof MutationObserver!=='undefined'){
+if(typeof MutationObserver!==\'undefined\'){
 	new MutationObserver(function(recs){
 		for(var i=0;i<recs.length;i++){
 			var a=recs[i].addedNodes;
@@ -3289,12 +3271,11 @@ if(typeof MutationObserver!=='undefined'){
 		}
 	}).observe(document.documentElement,{childList:true,subtree:true});
 }
-window.addEventListener('resize',schedule);
-window.addEventListener('orientationchange',schedule);
-document.addEventListener('DOMContentLoaded',all);
-window.addEventListener('load',all);
-})();
-JS;
+window.addEventListener(\'resize\',schedule);
+window.addEventListener(\'orientationchange\',schedule);
+document.addEventListener(\'DOMContentLoaded\',all);
+window.addEventListener(\'load\',all);
+})();';
 
 		wp_print_inline_script_tag( $js, array( 'id' => 'aae-a-menu-breakpoint-bootstrap' ) );
 	}
@@ -4083,7 +4064,7 @@ JS;
 	 * `"elType":"e-flexbox"`, a leaf as `"elType":"widget","widgetType":"e-heading"`
 	 * — so one alternation covers both, and covers types added in later Elementor
 	 * releases without this having to be kept in sync with a list. Its v3 twin
-	 * (`Animation_Settings::v3_widget_name_regexp()`) has to enumerate names only
+	 * (`Animation_Settings::scan_v3_widget_names()`) has to enumerate names only
 	 * because v3 widget names share no prefix at all.
 	 *
 	 * A false positive is harmless here by construction: the worst it can do is
@@ -4315,17 +4296,16 @@ JS;
 
 		wp_add_inline_script(
 			$handle,
-			<<<'JS'
-(function () {
+			'(function () {
 	var manager = window.elementor && window.elementor.elementsManager;
 	if (! manager || manager.__aaeCoreAtomicGuard) {
 		return;
 	}
 
-	var CORE = { 'e-div-block': true, 'e-flexbox': true };
+	var CORE = { \'e-div-block\': true, \'e-flexbox\': true };
 	var original = manager.registerElementType;
 	manager.registerElementType = function (element) {
-		var type = element && typeof element.getType === 'function' ? element.getType() : '';
+		var type = element && typeof element.getType === \'function\' ? element.getType() : \'\';
 
 		// Only intervene for the two Elementor-owned core atomic types when they
 		// are being registered a second time. Let the NEW element replace the old
@@ -4339,8 +4319,7 @@ JS;
 		return original.call(this, element);
 	};
 	manager.__aaeCoreAtomicGuard = true;
-}());
-JS,
+}());',
 			'before'
 		);
 	}

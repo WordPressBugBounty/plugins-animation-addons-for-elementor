@@ -1,3 +1,4 @@
+import { __ } from "@wordpress/i18n";
 import ProConfirmDialog from "C/components/shared/ProConfirmDialog";
 import { Badge } from "C/components/ui/badge";
 import { Button, buttonVariants } from "C/components/ui/button";
@@ -62,11 +63,15 @@ const TemplateShow = ({ allTemplate }) => {
     setTabKey(value);
   };
 
+  // See the dashboard's TemplateShow: a Pro page says "Get Pro", not "Import".
+  const needsPro = (template) =>
+    !!template?.is_pro && activated?.product_status?.item_id !== 13;
+
   const changeRoute = async (value, template) => {
-    const { slug, id, is_pro } = template || {};
+    const { slug, id } = template || {};
 
     // The licence gate comes first, exactly as before.
-    if (is_pro && activated?.product_status?.item_id !== 13) {
+    if (needsPro(template)) {
       setOpen(value);
       return;
     }
@@ -168,11 +173,11 @@ const TemplateShow = ({ allTemplate }) => {
                       {isAnimatedTemplate(template) && (
                         <Badge
                           data-aae-animated-badge
-                          title="Built with Animation Addons effects"
+                          title={__( "Built with Animation Addons effects", "animation-addons-for-elementor" )}
                           className="border-0 h-[26px] ps-2 pe-2.5 text-sm font-medium bg-[#0FB981] text-white rounded-full gap-1"
                         >
                           <RiSparkling2Fill size={13} aria-hidden="true" />
-                          Animated
+                          {__( "Animated", "animation-addons-for-elementor" )}
                         </Badge>
                       )}
                     </div>
@@ -186,7 +191,7 @@ const TemplateShow = ({ allTemplate }) => {
                       )}
                       target="_blank"
                     >
-                      <RiEyeLine size={20} className="mr-2" /> Preview
+                      <RiEyeLine size={20} className="mr-2" /> {__( "Preview", "animation-addons-for-elementor" )}
                     </a>
                     {/* A V4 page on a site whose Elementor cannot render
                         atomic elements would import and show nothing, so the
@@ -220,13 +225,13 @@ const TemplateShow = ({ allTemplate }) => {
                               }
                             >
                               <RiDownloadLine size={20} className="mr-2" />{" "}
-                              Import
+                              {needsPro(template) ? __( "Get Pro", "animation-addons-for-elementor" ) : __( "Import", "animation-addons-for-elementor" )}
                             </Button>
                           </span>
                         </TooltipTrigger>
                         {isV4Template(template) && !ATOMIC_IMPORT_AVAILABLE && (
                           <TooltipContent>
-                            <p>Needs Elementor V4 (Atomic) switched on</p>
+                            <p>{__( "Needs Elementor V4 (Atomic) switched on", "animation-addons-for-elementor" )}</p>
                           </TooltipContent>
                         )}
                       </Tooltip>
@@ -251,14 +256,14 @@ const TemplateShow = ({ allTemplate }) => {
                     <div className="text-label text-sm flex items-center gap-1">
                       <RiDownloadLine />
                       <p>
-                        <span>{template?.downloads}</span> Imports
+                        <span>{template?.downloads}</span> {__( "Imports", "animation-addons-for-elementor" )}
                       </p>
                     </div>
                   </div>
                 </div>
                 <div className="mt-[3px] pe-1.5">
                   <Toggle
-                    aria-label="Toggle bold"
+                    aria-label={__( "Toggle bold", "animation-addons-for-elementor" )}
                     pressed={wishlistData.includes(template.id.toString())}
                     onPressedChange={(value) => saveWishlist(template.id)}
                     className={`[&[data-state=on]>svg]:fill-[#FF5733] [&[data-state=on]>svg]:stroke-[#FF5733] items-start px-0 cursor-pointer`}
@@ -272,7 +277,7 @@ const TemplateShow = ({ allTemplate }) => {
         </div>
       ) : (
         <div className="flex justify-center items-center h-[10vh]">
-          <p className="text-lg font-semibold">No Item Found</p>
+          <p className="text-lg font-semibold">{__( "No Item Found", "animation-addons-for-elementor" )}</p>
         </div>
       )}
       <ProConfirmDialog open={open} setOpen={setOpen} />

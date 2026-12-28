@@ -25,7 +25,6 @@ final class Aaeaddon_Admin_Page_Importer
 
         add_action('admin_print_scripts', [$this, 'clear_notices_for_importer']);
         add_filter('admin_body_class', array($this, 'admin_classes'), 100);
-        add_action('current_screen', [$this, 'remove_admin_footer_text']);
         add_filter('views_edit-page', [$this, 'custom_page_tab']);
         add_action('pre_get_posts', [$this, 'custom_page_filter']);
     }
@@ -111,22 +110,6 @@ final class Aaeaddon_Admin_Page_Importer
     }
 
     /**
-     * Page Import is a full-screen app: hide WordPress's "Thank you for
-     * creating with WordPress" line and the version number under it, on this
-     * screen only.
-     *
-     * @param \WP_Screen $screen Current screen.
-     * @return void
-     */
-    public function remove_admin_footer_text($screen)
-    {
-        if (is_object($screen) && ! empty($screen->id) && false !== strpos($screen->id, '_page_aaeaddon-page-importer')) {
-            add_filter('admin_footer_text', '__return_empty_string');
-            add_filter('update_footer', '__return_empty_string', 11);
-        }
-    }
-
-    /**
      * [add_menu] Admin Menu
      */
     public function add_menu()
@@ -136,8 +119,8 @@ final class Aaeaddon_Admin_Page_Importer
         }
         add_submenu_page(
             'aaeaddon_page',                 // 👈 null keeps it hidden from UI
-            'Page Import',          // Page title
-            'Page Import',          // Menu title (ignored since it's hidden)
+            esc_html__( 'Page Import', 'animation-addons-for-elementor' ), // Page title
+            esc_html__( 'Page Import', 'animation-addons-for-elementor' ), // Menu title (ignored since it's hidden)
             'manage_options',       // Capability
             'aaeaddon-page-importer',       // Slug
             [$this, 'page_html']   // Callback
@@ -284,6 +267,7 @@ final class Aaeaddon_Admin_Page_Importer
                 aaeaddon_asset_version(),
                 true
             );
+            wp_set_script_translations('aaeaddon-page-importer-admin', 'animation-addons-for-elementor', AAEADDON_PATH . 'languages');
 
             $localize_data = array(
                 'ajaxurl'      => admin_url('admin-ajax.php'),
@@ -300,6 +284,7 @@ final class Aaeaddon_Admin_Page_Importer
 
                 'version'            => AAEADDON_VERSION,
                 'st_template_domain' => AAEADDON_TEMPLATE_STARTER_BASE_URL,
+                'template_consent'   => \Wealcoder\AnimationAddons\Remote_Consent::for_js( \Wealcoder\AnimationAddons\Remote_Consent::TEMPLATES ),
                 'home_url'           => home_url('/'),
             );
 

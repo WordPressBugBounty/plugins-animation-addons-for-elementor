@@ -1,6 +1,8 @@
 <?php
 namespace Wealcoder\AnimationAddons\Admin\Base;
 
+use Wealcoder\AnimationAddons\Remote_Html;
+use Wealcoder\AnimationAddons\Safe_Zip;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -100,12 +102,12 @@ class Atomic_Kit_Import {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
 
-		$zip = wp_tempnam( 'aae-kit.zip' );
-
 		$url = esc_url_raw( $url );
 		if ( ! wp_http_validate_url( $url ) ) {
 			return new WP_Error( 'aae_kit_invalid_url', 'Invalid kit URL provided.' );
 		}
+
+		$zip = wp_tempnam( 'aae-kit.zip' );
 
 		// Use wp_safe_remote_get to prevent Server-Side Request Forgery (SSRF).
 		$response = wp_safe_remote_get( $url, [
@@ -124,11 +126,53 @@ class Atomic_Kit_Import {
 				: new WP_Error( 'aae_kit_download', sprintf( 'Kit zip download failed (HTTP %d): %s', $code, $url ) );
 		}
 
-		$result = self::import_from_file( $zip, $site_has_atomic, $post_ids );
+		$cleaned = self::clean_kit_zip( $zip );
+		$result  = is_wp_error( $cleaned ) ? $cleaned : self::import_from_file( $zip, $site_has_atomic, $post_ids );
 
 		wp_delete_file( $zip );
 
 		return $result;
+	}
+
+	/**
+	 * Clean the site settings inside a downloaded kit.
+	 *
+	 * Elementor's own importer reads them straight from the ZIP and stores them,
+	 * so they are cleaned in the ZIP, before Elementor sees it.
+	 *
+	 * @param string $zip Absolute path to the downloaded kit, changed in place.
+	 * @return true|WP_Error
+	 */
+	public static function clean_kit_zip( string $zip ) {
+		if ( ! class_exists( '\ZipArchive' ) ) {
+			// Elementor needs ZipArchive as well, so it stores no site settings here.
+			return true;
+		}
+
+		$archive = new \ZipArchive();
+		$error   = new WP_Error( 'aae_kit_unreadable', 'The kit could not be read.' );
+
+		if ( true !== $archive->open( $zip ) ) {
+			return $error;
+		}
+
+		foreach ( [ 'site-settings.json', 'manifest.json' ] as $name ) {
+			$json = $archive->getFromName( $name );
+
+			if ( ! is_string( $json ) ) {
+				continue;
+			}
+
+			$clean = Remote_Html::clean( $json );
+
+			if ( $clean !== $json && ! $archive->addFromString( $name, $clean ) ) {
+				$archive->close();
+
+				return $error;
+			}
+		}
+
+		return $archive->close() ? true : $error;
 	}
 
 	/**
@@ -377,6 +421,8 @@ class Atomic_Kit_Import {
 	public static function apply_design_system( array $snapshots, string $mode, array $post_ids ): array {
 		$out = [ 'classes' => 0, 'variables' => 0, 'posts' => 0, 'errors' => [] ];
 
+		$snapshots = Remote_Html::clean( $snapshots );
+
 		$data = [];
 		if ( ! empty( $snapshots['global_classes'] ) ) {
 			$data['global_classes'] = $snapshots['global_classes'];
@@ -525,7 +571,7 @@ class Atomic_Kit_Import {
 	}
 
 	private static function extract( string $zip ) {
-		if ( ! function_exists( 'unzip_file' ) ) {
+		if ( ! function_exists( 'WP_Filesystem' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 		}
 
@@ -534,26 +580,22 @@ class Atomic_Kit_Import {
 			WP_Filesystem();
 		}
 
-		// The kit zip can come from a remote URL, so it is extracted into a
-		// private temp directory (never under uploads, where a .php in the zip
-		// would be web-reachable while the import runs), and everything
-		// build_snapshots() does not read -- it only reads .json -- is deleted
-		// straight away. Elementor's own settings import works from the zip.
+		// The kit zip can come from a remote URL, so Safe_Zip extracts only what
+		// build_snapshots() reads, and into a private temp directory, never under
+		// uploads. Elementor's own settings import works from the zip itself.
 		$dir = trailingslashit( get_temp_dir() ) . 'aae-kit-' . wp_generate_password( 12, false );
 
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return new WP_Error( 'aae_kit_mkdir', 'Cannot create temp directory: ' . $dir );
 		}
 
-		$unzipped = unzip_file( $zip, $dir );
+		$unzipped = Safe_Zip::extract( $zip, $dir, self::KIT_ALLOWED_EXT );
 
 		if ( is_wp_error( $unzipped ) ) {
 			self::remove_dir( $dir );
 
 			return $unzipped;
 		}
-
-		self::prune_extracted( $dir );
 
 		return $dir;
 	}
@@ -564,35 +606,6 @@ class Atomic_Kit_Import {
 	 * @var string[]
 	 */
 	const KIT_ALLOWED_EXT = [ 'json' ];
-
-	/**
-	 * Delete every extracted file whose extension is not in self::KIT_ALLOWED_EXT.
-	 *
-	 * @param string $dir Absolute path to the extracted kit.
-	 * @return void
-	 */
-	private static function prune_extracted( string $dir ): void {
-		if ( ! is_dir( $dir ) ) {
-			return;
-		}
-
-		$items = new \RecursiveIteratorIterator(
-			new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
-			\RecursiveIteratorIterator::CHILD_FIRST
-		);
-
-		foreach ( $items as $item ) {
-			if ( $item->isDir() ) {
-				continue;
-			}
-
-			$ext = strtolower( pathinfo( $item->getFilename(), PATHINFO_EXTENSION ) );
-
-			if ( ! in_array( $ext, self::KIT_ALLOWED_EXT, true ) ) {
-				wp_delete_file( $item->getPathname() );
-			}
-		}
-	}
 
 	private static function remove_dir( string $dir ): void {
 		global $wp_filesystem;

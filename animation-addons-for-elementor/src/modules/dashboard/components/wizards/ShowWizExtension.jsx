@@ -11,12 +11,20 @@ import {
 import { Dot } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { deviceMediaMatch } from "@/lib/utils";
-import { useActiveItem, useExtensions, useSetup } from "@/hooks/app.hooks";
+import {
+  useActivate,
+  useActiveItem,
+  useExtensions,
+  useSetup,
+} from "@/hooks/app.hooks";
+import { hasUsableItem } from "@/lib/proAccess";
 import { ExtensionSettingConfig } from "@/config/extensionSettingConfig";
 import ExtensionGsapSettings from "../extentions/ExtensionGsapSettings";
 import { allSetupExtensionFn } from "@/lib/extensionService";
+import { __ } from "@wordpress/i18n";
 
 const ShowWizExtensions = () => {
+  const { activated } = useActivate();
   const exSettings = ExtensionSettingConfig;
   const { allExtensions } = useExtensions();
   const {
@@ -60,16 +68,18 @@ const ShowWizExtensions = () => {
           <h3 className="text-base font-medium">
             {filteredGsapExtensions?.title}
           </h3>
-          <div className="flex items-center space-x-2">
-            <Switch
-              id={`enable-gsap`}
-              checked={filteredGsapExtensions?.is_active}
-              onCheckedChange={(value) =>
-                updateActiveGsapAllExtension({ value })
-              }
-            />
-            <Label htmlFor={`enable-gsap`}>Enable All</Label>
-          </div>
+          {hasUsableItem(filteredGsapExtensions?.elements, activated) && (
+            <div className="flex items-center space-x-2">
+              <Switch
+                id={`enable-gsap`}
+                checked={filteredGsapExtensions?.is_active}
+                onCheckedChange={(value) =>
+                  updateActiveGsapAllExtension({ value })
+                }
+              />
+              <Label htmlFor={`enable-gsap`}>{__("Enable All", "animation-addons-for-elementor")}</Label>
+            </div>
+          )}
         </div>
 
         <Accordion
@@ -94,7 +104,7 @@ const ShowWizExtensions = () => {
                                 className="w-3.5 h-3.5 text-icon-secondary"
                                 strokeWidth={2}
                               />
-                              <Badge variant="pro">PRO</Badge>
+                              <Badge variant="pro">{__("PRO", "animation-addons-for-elementor")}</Badge>
                             </>
                           ) : (
                             ""
@@ -113,42 +123,49 @@ const ShowWizExtensions = () => {
                             variant="pro"
                             className="px-2.5 py-1.5 h-7 bg-[linear-gradient(180deg,#FFA184_0%,#F2754F_100%)] mr-1"
                           >
-                            COMING SOON!
+                            {__("COMING SOON!", "animation-addons-for-elementor")}
                           </Badge>
                         </>
                       )}
 
-                      <ExtensionGsapSettings
-                        extension={filteredGsapExtensions?.elements[extension]}
-                      >
-                        {
-                          exSettings?.find((item) => item.key === extension)
-                            ?.component
-                        }
-                      </ExtensionGsapSettings>
+                      {hasUsableItem(
+                        filteredGsapExtensions?.elements[extension]?.elements,
+                        activated
+                      ) && (
+                        <>
+                          <ExtensionGsapSettings
+                            extension={filteredGsapExtensions?.elements[extension]}
+                          >
+                            {
+                              exSettings?.find((item) => item.key === extension)
+                                ?.component
+                            }
+                          </ExtensionGsapSettings>
 
-                      <Switch
-                        checked={
-                          filteredGsapExtensions?.elements[extension]?.is_active
-                        }
-                        onCheckedChange={(value) => {
-                          value
-                            ? setOpenAccordion((prev) => [...prev, extension])
-                            : setOpenAccordion((prev) =>
-                                prev?.filter((el) => el !== extension)
-                              );
-                          updateActiveGsapGroupExtension({
-                            value,
-                            slug: extension,
-                          });
-                        }}
-                        disabled={
-                          !Object.keys(
-                            filteredGsapExtensions?.elements[extension]
-                              ?.elements
-                          )?.length
-                        }
-                      />
+                          <Switch
+                            checked={
+                              filteredGsapExtensions?.elements[extension]?.is_active
+                            }
+                            onCheckedChange={(value) => {
+                              value
+                                ? setOpenAccordion((prev) => [...prev, extension])
+                                : setOpenAccordion((prev) =>
+                                    prev?.filter((el) => el !== extension)
+                                  );
+                              updateActiveGsapGroupExtension({
+                                value,
+                                slug: extension,
+                              });
+                            }}
+                            disabled={
+                              !Object.keys(
+                                filteredGsapExtensions?.elements[extension]
+                                  ?.elements
+                              )?.length
+                            }
+                          />
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -200,7 +217,7 @@ const ShowWizExtensions = () => {
                       </>
                     ) : (
                       <div className="col-span-3 px-4 py-[15px] bg-background rounded-lg  box-border">
-                        <p className="text-center">Coming soon...</p>
+                        <p className="text-center">{__("Coming soon...", "animation-addons-for-elementor")}</p>
                       </div>
                     )}
                   </div>
@@ -223,7 +240,7 @@ const ShowWizExtensions = () => {
                 updateActiveGeneralGroupExtension({ value })
               }
             />
-            <Label htmlFor={`enable-general`}>Enable All</Label>
+            <Label htmlFor={`enable-general`}>{__("Enable All", "animation-addons-for-elementor")}</Label>
           </div>
         </div>
 

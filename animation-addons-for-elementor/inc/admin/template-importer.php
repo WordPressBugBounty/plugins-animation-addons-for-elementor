@@ -2,6 +2,7 @@
 namespace Wealcoder\AnimationAddons\Admin\Base;
 
 use Wealcoder\AnimationAddons\Nonce;
+use Wealcoder\AnimationAddons\Remote_Consent;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit();
 } // Exit if accessed directly
@@ -100,6 +101,19 @@ class Aaeaddon_Template_Importer {
 		if ( ! current_user_can( 'install_plugins' ) ) {
 			wp_send_json_error( __( 'you are not allowed to do this action', 'animation-addons-for-elementor' ) );
 		}
+
+		// Every step below reads from the template server or finishes work that
+		// came from it.
+		if ( ! Remote_Consent::given( Remote_Consent::TEMPLATES ) ) {
+			wp_send_json(
+				[
+					'template' => [ 'next_step' => 'fail' ],
+					'msg'      => Remote_Consent::refused_message(),
+					'progress' => '0',
+				]
+			);
+		}
+
 		$progress = '25';	
 		$msg = '';			
 		$template_data = [];
@@ -116,14 +130,11 @@ class Aaeaddon_Template_Importer {
 		
 		if (isset($_POST['template_data'])) {
 			$json_data = sanitize_text_field( wp_unslash($_POST['template_data']) ); // Remove slashes if added by WP		
-			$template_data = json_decode($json_data, true);		
-		
-			if (json_last_error() === JSON_ERROR_NONE) {			
-				array_walk_recursive($template_data, function (&$value) {
-					if (is_string($value)) {
-						$value = sanitize_text_field($value);
-					}
-				});			
+			// Keys and values are both cleaned after decoding: cleaning only the
+			// values (array_walk_recursive) left every nested key as sent.
+			$template_data = aaeaddon_clean_decoded(json_decode($json_data, true));
+			if (! is_array($template_data)) {
+				$template_data = [];
 			}
 
 			if(isset($template_data['next_step']) && $template_data['next_step'] == 'plugins-importer' ){
@@ -496,8 +507,45 @@ class Aaeaddon_Template_Importer {
 		}
 	}
 
+	/**
+	 * The only options a starter template may set: this plugin's own widget,
+	 * extension and animation switches, under their old and new names.
+	 *
+	 * The names come from a remote file, so anything not listed here is ignored.
+	 * API keys are left out on purpose: a demo must not replace the site's own.
+	 */
+	const IMPORTABLE_OPTIONS = [
+		'wcf_save_widgets',
+		'wcf_save_extensions',
+		'wcf_save_gsap_library',
+		'wcf_smooth_scroller',
+		'aae_animation_settings',
+		'aae_atomic_widgets',
+		'aae_atomic_extensions',
+		'aaeaddon_save_widgets',
+		'aaeaddon_save_extensions',
+		'aaeaddon_save_gsap_library',
+		'aaeaddon_smooth_scroller',
+		'aaeaddon_animation_settings',
+		'aaeaddon_atomic_widgets',
+		'aaeaddon_atomic_extensions',
+	];
+
+	/** Options of the list above that are a map of switches: slug => on. */
+	const SWITCH_OPTIONS = [
+		'wcf_save_widgets',
+		'wcf_save_extensions',
+		'wcf_save_gsap_library',
+		'aae_atomic_widgets',
+		'aae_atomic_extensions',
+		'aaeaddon_save_widgets',
+		'aaeaddon_save_extensions',
+		'aaeaddon_save_gsap_library',
+		'aaeaddon_atomic_widgets',
+		'aaeaddon_atomic_extensions',
+	];
+
 	public function install_options( $settings ) {
-		global $wpdb;
 		// clean cache
 		\Wealcoder\AnimationAddons\Compat\Key_Bridge::delete_option( 'aaeaddon_cpts_cache' );
 		\Wealcoder\AnimationAddons\Compat\Key_Bridge::delete_option( 'aaeaddon_taxs_cache' );
@@ -510,60 +558,165 @@ class Aaeaddon_Template_Importer {
 				continue;
 			}
 			$response = wp_safe_remote_get( $xml_file_url, [ 'timeout' => 60 ] );
-	
-			if ( is_array( $response ) && ! is_wp_error( $response ) ) {
-				$xml_data = wp_remote_retrieve_body( $response );
-				$xml      = simplexml_load_string( $xml_data );
-				if ( ! $xml ) {
-					continue; // Skip if XML parsing fails.
-				}
-	
-				if ( isset( $xml->option ) ) {
-					foreach ( $xml->option as $opt ) {
-						$option_name     = sanitize_text_field( (string) $opt->name );
-						$serialized_data = sanitize_text_field( (string) $opt->value );
-						// One-time import write to the options table; object caching does not apply.
-						// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-						$wpdb->update(
-							$wpdb->options,
-							array( 'option_value' => $serialized_data ),
-							array( 'option_name'  => $option_name )
-						);
-						do_action('aae/addons/options/import',$option_name, $serialized_data); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Established plugin hook using slash-namespaced form; kept for backward compatibility.
-					}
-				} else {
-					$option_name     = sanitize_text_field( (string) $xml->name );
-					$serialized_data = sanitize_text_field( (string) $xml->value );
 
-					// One-time import write to the options table; object caching does not apply.
-					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared
-					$wpdb->update(
-						$wpdb->options,
-						array( 'option_value' => $serialized_data ),
-						array( 'option_name'  => $option_name )
-					);
-					do_action('aae/addons/options/import',$option_name, $serialized_data); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Established plugin hook using slash-namespaced form; kept for backward compatibility.
-				}
+			if ( is_wp_error( $response ) ) {
+				continue;
+			}
+
+			$xml = simplexml_load_string( wp_remote_retrieve_body( $response ), 'SimpleXMLElement', LIBXML_NONET );
+			if ( ! $xml ) {
+				continue; // Skip if XML parsing fails.
+			}
+
+			// One option is the root element itself; several are its children.
+			foreach ( isset( $xml->option ) ? $xml->option : [ $xml ] as $opt ) {
+				$this->install_option( (string) $opt->name, (string) $opt->value );
 			}
 		}
 	}
-	
-	
+
+	/**
+	 * Store one imported option, if it is on the list and already exists here.
+	 *
+	 * @param string $name  Option name from the template's file.
+	 * @param string $value Serialized array, or JSON for the smooth scroller.
+	 */
+	private function install_option( $name, $value ) {
+		$name = trim( $name );
+
+		if ( ! in_array( $name, self::IMPORTABLE_OPTIONS, true ) ) {
+			return;
+		}
+
+		$value = $this->clean_option_value( trim( $value ) );
+
+		$saved = \Wealcoder\AnimationAddons\Compat\Key_Bridge::raw_get( $name );
+
+		// An import changes settings this site has; it does not create them.
+		if ( null === $value || false === $saved ) {
+			return;
+		}
+
+		if ( is_array( $value ) && is_array( $saved ) && in_array( $name, self::SWITCH_OPTIONS, true ) ) {
+			$value = self::keep_switched_on( $value, $saved );
+		}
+
+		\Wealcoder\AnimationAddons\Compat\Key_Bridge::raw_update( $name, $value );
+		do_action( 'aae/addons/options/import', $name, maybe_serialize( $value ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Established plugin hook using slash-namespaced form; kept for backward compatibility.
+	}
+
+	/**
+	 * A template may switch things on, never off.
+	 *
+	 * A widget that is off is not registered, and an unregistered widget renders
+	 * nothing: replacing the list would empty the pages this site already has.
+	 *
+	 * @param array $value Switches from the template.
+	 * @param array $saved Switches of this site.
+	 * @return array
+	 */
+	private static function keep_switched_on( array $value, array $saved ): array {
+		foreach ( $saved as $slug => $state ) {
+			if ( ! empty( $state ) && empty( $value[ $slug ] ) ) {
+				$value[ $slug ] = $state;
+			}
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Decode and sanitize one remote option value.
+	 *
+	 * @param string $value Raw text from the template's file.
+	 * @return array|string|null Null when it is neither of the two known formats.
+	 */
+	private function clean_option_value( $value ) {
+		$sanitize = static function ( $item ) {
+			if ( is_string( $item ) ) {
+				return sanitize_text_field( $item );
+			}
+
+			return is_scalar( $item ) ? $item : null;
+		};
+
+		if ( is_serialized( $value ) ) {
+			// Plain data only: an object in the file is never created.
+			$data = @unserialize( $value, [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize, WordPress.PHP.NoSilencedErrors.Discouraged -- maybe_unserialize() cannot refuse objects, and a broken value is simply skipped.
+
+			return is_array( $data ) ? $this->clean_option_array( $data, $sanitize ) : null;
+		}
+
+		$data = json_decode( $value, true );
+
+		return is_array( $data ) ? wp_json_encode( $this->clean_option_array( $data, $sanitize ) ) : null;
+	}
+
+	/**
+	 * @param array    $data     Decoded value.
+	 * @param callable $sanitize Cleans one leaf.
+	 * @return array
+	 */
+	private function clean_option_array( array $data, callable $sanitize ) {
+		$clean = [];
+
+		foreach ( $data as $key => $item ) {
+			$key           = is_string( $key ) ? sanitize_text_field( $key ) : $key;
+			$clean[ $key ] = is_array( $item ) ? $this->clean_option_array( $item, $sanitize ) : $sanitize( $item );
+		}
+
+		return $clean;
+	}
+
+
 	public function installElementorKit($elementor){
 		$activeKitId = get_option( 'elementor_active_kit' );
 		$kit_data    = json_decode( $elementor, true );
 		if ( $activeKitId ) {
-			$postMeta = get_post_meta( $activeKitId, '_elementor_page_settings', true );
-			// Ensure $postMeta is an array
-			$newPostMeta = is_array( $postMeta ) ? $postMeta : [];
-			// Add or override custom colors
-			if ( $kit_data && isset( $kit_data['settings'] ) ) {
-				$newPostMeta = $kit_data['settings'];
-				update_post_meta( $activeKitId, '_elementor_page_settings', $newPostMeta );
+			if ( is_array( $kit_data ) && ! empty( $kit_data['settings'] ) && is_array( $kit_data['settings'] ) ) {
+				update_post_meta( $activeKitId, '_elementor_page_settings', wp_slash( self::clean_kit_settings( $kit_data['settings'] ) ) );
 			}
 			return esc_html__('Kit Settings Update', 'animation-addons-for-elementor');
 		}
-	}	
+	}
+
+	/**
+	 * Sanitize the site settings of a remote kit before they are stored.
+	 *
+	 * Links go through esc_url_raw(), CSS loses every tag, and any other text
+	 * that holds markup is limited to what a post may contain. Colors, sizes
+	 * and font names have no "<" and stay exactly as the design was made.
+	 *
+	 * @param array $settings Decoded settings from the template's file.
+	 * @return array
+	 */
+	private static function clean_kit_settings( array $settings ): array {
+		$clean = [];
+
+		foreach ( $settings as $key => $value ) {
+			if ( is_string( $key ) ) {
+				$key = preg_replace( '/[^A-Za-z0-9_\-]/', '', $key );
+
+				if ( '' === $key ) {
+					continue;
+				}
+			}
+
+			if ( is_array( $value ) ) {
+				$clean[ $key ] = self::clean_kit_settings( $value );
+			} elseif ( ! is_string( $value ) ) {
+				$clean[ $key ] = is_scalar( $value ) ? $value : null;
+			} elseif ( 'url' === $key ) {
+				$clean[ $key ] = esc_url_raw( $value );
+			} elseif ( 'custom_css' === $key ) {
+				$clean[ $key ] = wp_strip_all_tags( $value );
+			} else {
+				$clean[ $key ] = false !== strpos( $value, '<' ) ? wp_kses_post( $value ) : $value;
+			}
+		}
+
+		return $clean;
+	}
 
 	function validate_download_file($template) {
 	
@@ -612,51 +765,6 @@ class Aaeaddon_Template_Importer {
 
 		return $body;
 	}
-	
-	
-	function download_remote_wp_xml_file($remote_url) {
-		
-		if (empty($remote_url)) {
-			
-			return esc_html__('Remote URL is required.', 'animation-addons-for-elementor');
-		}
-	
-		// Fetch the remote file
-		$response = wp_safe_remote_get($remote_url);
-	
-		if (is_wp_error($response)) {
-			return esc_html__('Failed to fetch XML from remote URL.', 'animation-addons-for-elementor');
-		}
-	
-		$body = wp_remote_retrieve_body($response);
-	
-		if (empty($body)) {
-			Helpers::set_import_state( esc_html__('The remote XML file is empty.', 'animation-addons-for-elementor'));
-			return esc_html__('The remote XML file is empty.', 'animation-addons-for-elementor');
-		}
-	
-		// Initialize the WordPress filesystem
-		if (!function_exists('WP_Filesystem')) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-	
-		global $wp_filesystem;
-		WP_Filesystem();
-	
-		// Define file path in the uploads directory
-		$upload_dir = wp_upload_dir();
-		$this->full_path = trailingslashit($upload_dir['path']) . $this->file_path;
-		
-		// Write the file using the filesystem API
-		if (!$wp_filesystem->put_contents($this->full_path, $body, FS_CHMOD_FILE)) {
-			Helpers::set_import_state( esc_html__('Failed to save the XML file.', 'animation-addons-for-elementor'));
-			return esc_html__('Failed to save the XML file.', 'animation-addons-for-elementor');
-		}
-		Helpers::set_import_state( esc_html__('File downloaded and saved successfully', 'animation-addons-for-elementor'));
-		return esc_html__('File downloaded and saved successfully at ', 'animation-addons-for-elementor') . $this->full_path;
-	}
-	
-	
 }
 
 Aaeaddon_Template_Importer::instance();

@@ -129,37 +129,39 @@ final class Admin_Rest {
 		);
 	}
 
-	public static function register_routes(): void {
-		$admin = [
-			'permission_callback' => static function () {
-				return current_user_can( self::CAP );
-			},
-		];
+	/** Every route below is for administrators only. */
+	public static function can_manage(): bool {
+		return current_user_can( self::CAP );
+	}
 
+	public static function register_routes(): void {
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/submissions',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'list_submissions' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'list_submissions' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/submissions/(?P<id>\d+)',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'get_submission' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'get_submission' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/submissions/delete',
-			$admin + [
-				'methods'  => WP_REST_Server::CREATABLE,
-				'callback' => [ self::class, 'delete_submissions' ],
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'delete_submissions' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
@@ -168,97 +170,105 @@ final class Admin_Rest {
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/form-fields',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'form_fields' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'form_fields' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/spam-log',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'list_spam' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'list_spam' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/jobs',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'list_jobs' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'list_jobs' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/jobs/(?P<id>\d+)/retry',
-			$admin + [
-				'methods'  => WP_REST_Server::CREATABLE,
-				'callback' => [ self::class, 'retry_job' ],
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'retry_job' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/health',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'form_health' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'form_health' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
-		// Email-marketing integrations (Brevo, …). Free ships the key store +
-		// UI; the concrete provider (real API calls) is pro — routes that
-		// need the network delegate to Integrations::get() and return a
-		// "requires pro" state when no provider backs the id.
+		// Email-marketing integrations (Brevo, …). The providers come from the
+		// separate Pro plugin through a filter. Without a provider nothing can
+		// be connected, so no key is accepted either.
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/integrations',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'list_integrations' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'list_integrations' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/integrations/(?P<id>[a-z0-9_-]+)/key',
-			$admin + [
-				'methods'  => WP_REST_Server::CREATABLE,
-				'callback' => [ self::class, 'save_integration_key' ],
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'save_integration_key' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/integrations/(?P<id>[a-z0-9_-]+)/lists',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'integration_lists' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'integration_lists' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
-		// reCAPTCHA v3 — same free-shell/pro-capability split: free stores
-		// the site-key/secret-key pair and reports connection state; the
-		// real Google siteverify call lives in pro (Captcha::verify()).
+		// reCAPTCHA v3 — the site key and the secret key. The check itself runs
+		// when a form is submitted (Captcha::verify()).
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/recaptcha',
-			$admin + [
-				'methods'  => WP_REST_Server::READABLE,
-				'callback' => [ self::class, 'get_recaptcha' ],
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'get_recaptcha' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 
 		register_rest_route(
 			Rest::REST_NAMESPACE,
 			'/admin/recaptcha/keys',
-			$admin + [
-				'methods'  => WP_REST_Server::CREATABLE,
-				'callback' => [ self::class, 'save_recaptcha_keys' ],
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'save_recaptcha_keys' ],
+				'permission_callback' => [ self::class, 'can_manage' ],
 			]
 		);
 	}
@@ -834,11 +844,15 @@ final class Admin_Rest {
 		$uploads = wp_upload_dir();
 		$dir     = trailingslashit( (string) $uploads['basedir'] ) . 'aae-forms';
 
+		// The address visitors would use, so the rule also fits a site that keeps
+		// its uploads somewhere else.
+		$path = trailingslashit( (string) wp_parse_url( trailingslashit( (string) $uploads['baseurl'] ) . 'aae-forms', PHP_URL_PATH ) );
+
 		return [
 			'software'           => $software,
 			'uploads_protection' => $is_nginx ? 'nginx_config_needed' : 'htaccess',
 			'has_uploads'        => is_dir( $dir ),
-			'nginx_snippet'      => 'location ^~ /wp-content/uploads/aae-forms/ { deny all; }',
+			'nginx_snippet'      => 'location ^~ ' . $path . ' { deny all; }',
 		];
 	}
 
@@ -878,12 +892,12 @@ final class Admin_Rest {
 	 * Save (or clear, with an empty string) a provider's global API key.
 	 * When a pro provider backs the id AND a non-empty key is sent, validate
 	 * it first — a bad key is rejected without being stored so the UI never
-	 * shows a green "connected" over a dead key. Free-only (no provider):
-	 * the key is stored as-is and reported unverified.
+	 * shows a green "connected" over a dead key. Without a provider nothing
+	 * could use the key, so it is not stored.
 	 */
 	public static function save_integration_key( WP_REST_Request $request ): WP_REST_Response {
 		$id      = sanitize_key( (string) $request['id'] );
-		$api_key = trim( (string) $request->get_param( 'api_key' ) );
+		$api_key = sanitize_text_field( (string) $request->get_param( 'api_key' ) );
 
 		if ( ! array_key_exists( $id, Integrations::catalog() ) ) {
 			return new WP_REST_Response( [ 'message' => __( 'Unknown integration.', 'animation-addons-for-elementor' ) ], 404 );
@@ -904,17 +918,25 @@ final class Admin_Rest {
 
 		$provider = Integrations::get( $id );
 
-		if ( null !== $provider ) {
-			$check = $provider->validate_key( $api_key );
-			if ( empty( $check['ok'] ) ) {
-				return new WP_REST_Response(
-					[
-						'connected' => false,
-						'message'   => (string) ( $check['message'] ?? __( 'Could not verify the API key.', 'animation-addons-for-elementor' ) ),
-					],
-					422
-				);
-			}
+		if ( null === $provider ) {
+			return new WP_REST_Response(
+				[
+					'connected' => false,
+					'message'   => __( 'This integration comes with the separate Animation Addons Pro plugin.', 'animation-addons-for-elementor' ),
+				],
+				400
+			);
+		}
+
+		$check = $provider->validate_key( $api_key );
+		if ( empty( $check['ok'] ) ) {
+			return new WP_REST_Response(
+				[
+					'connected' => false,
+					'message'   => (string) ( $check['message'] ?? __( 'Could not verify the API key.', 'animation-addons-for-elementor' ) ),
+				],
+				422
+			);
 		}
 
 		Integrations::set_key( $id, $api_key );
@@ -922,12 +944,10 @@ final class Admin_Rest {
 		return new WP_REST_Response(
 			[
 				'connected' => true,
-				'verified'  => null !== $provider,
+				'verified'  => true,
 				'key_mask'  => Integrations::mask( $api_key ),
-				'account'   => null !== $provider ? (string) ( $check['account'] ?? '' ) : '',
-				'message'   => null !== $provider
-					? __( 'Connected.', 'animation-addons-for-elementor' )
-					: __( 'Saved. Install the Pro add-on to verify and sync.', 'animation-addons-for-elementor' ),
+				'account'   => (string) ( $check['account'] ?? '' ),
+				'message'   => __( 'Connected.', 'animation-addons-for-elementor' ),
 			],
 			200
 		);
@@ -946,7 +966,7 @@ final class Admin_Rest {
 				[
 					'requires_pro' => true,
 					'lists'        => [],
-					'message'      => __( 'This integration needs the Pro add-on.', 'animation-addons-for-elementor' ),
+					'message'      => __( 'This integration comes with the separate Animation Addons Pro plugin.', 'animation-addons-for-elementor' ),
 				],
 				200
 			);
@@ -980,15 +1000,10 @@ final class Admin_Rest {
 
 	/**
 	 * Current reCAPTCHA connection state for the dashboard connect card.
-	 * `pro` mirrors the Integrations pattern: true only when a real
-	 * verifier is registered (Captcha::verify() reports `available`).
 	 */
 	public static function get_recaptcha(): WP_REST_Response {
-		$has_verifier = is_callable( apply_filters( 'aaeaddon_form/recaptcha_verifier', null ) );
-
 		return new WP_REST_Response(
 			[
-				'pro'         => $has_verifier,
 				'connected'   => Captcha::has_keys(),
 				'site_key'    => Captcha::site_key(),
 				'secret_mask' => Captcha::mask_secret(),
@@ -1002,14 +1017,12 @@ final class Admin_Rest {
 	}
 
 	/**
-	 * Save (or clear) the site-key/secret-key pair. Free stores keys
-	 * unverified (no network call available); pro's verifier is only
-	 * exercised at actual submit time, not here — Google's siteverify API
-	 * has no "check this secret is valid" call without a real token.
+	 * Save (or clear) the site-key/secret-key pair. The keys are not checked
+	 * here: Google's siteverify API cannot check a secret without a real token.
 	 */
 	public static function save_recaptcha_keys( WP_REST_Request $request ): WP_REST_Response {
-		$site_key   = trim( (string) $request->get_param( 'site_key' ) );
-		$secret_key = trim( (string) $request->get_param( 'secret_key' ) );
+		$site_key   = sanitize_text_field( (string) $request->get_param( 'site_key' ) );
+		$secret_key = sanitize_text_field( (string) $request->get_param( 'secret_key' ) );
 
 		Captcha::set_keys( $site_key, $secret_key );
 

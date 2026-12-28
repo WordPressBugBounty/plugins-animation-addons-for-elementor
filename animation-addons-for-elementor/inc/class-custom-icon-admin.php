@@ -3,7 +3,7 @@
 namespace Wealcoder\AnimationAddons\Extensions;
 
 use Wealcoder\AnimationAddons\Nonce;
-use ZipArchive;
+use Wealcoder\AnimationAddons\Safe_Zip;
 
 if (! defined('ABSPATH')) {
 	exit; // Exit if accessed directly
@@ -298,6 +298,10 @@ class CustomIcons_Icon_Admin
 			wp_send_json_error( esc_html__( 'Invalid option name.', 'animation-addons-for-elementor' ) );
 		}
 
+		if ( 'wcf-custom-icons' !== get_post_type( $process_id ) ) {
+			wp_send_json_error( esc_html__( 'Invalid icon pack.', 'animation-addons-for-elementor' ) );
+		}
+
 		update_post_meta( $process_id, $option_name, $option_value );
 		wp_send_json_success( esc_html__( 'Update Settings', 'animation-addons-for-elementor' ) );
 	}
@@ -324,7 +328,13 @@ class CustomIcons_Icon_Admin
 				'message' =>esc_html__( 'Missing process ID.', 'animation-addons-for-elementor' ),
 			], 400 );			
 		}
-		$this->process_id = sanitize_key(wp_unslash($_POST['id'])); // safe for dir names
+		$this->process_id = absint( wp_unslash( $_POST['id'] ) ); // Also the name of the folder.
+
+		if ( 'wcf-custom-icons' !== get_post_type( $this->process_id ) ) {
+			wp_send_json_error( [
+				'message' => esc_html__( 'Invalid icon pack.', 'animation-addons-for-elementor' ),
+			], 400 );
+		}
 
 		if ( empty( $_FILES['custom_icon'] ) || ! isset( $_FILES['custom_icon']['error'] ) ) {
 			wp_send_json_error( [
@@ -380,41 +390,31 @@ class CustomIcons_Icon_Admin
 
 		// 2) Init WP_Filesystem (this may ask for creds if not direct)
 		$url   = admin_url( 'admin-ajax.php' ); // or current admin page URL
-		$creds = request_filesystem_credentials( $url, '', false, ABSPATH, [] );
+		$creds = request_filesystem_credentials( $url, '', false, $target_dir, [] );
 
 		if ( false === $creds ) {			
 			wp_send_json_error( [
-				'message' => $msg ?: esc_html__( 'Filesystem credentials required.', 'animation-addons-for-elementor' ),
+				'message' => esc_html__( 'Filesystem credentials required.', 'animation-addons-for-elementor' ),
 			], 400 );
 		}
 
-		if ( ! WP_Filesystem( $creds ) ) {
+		if ( ! WP_Filesystem( $creds, $target_dir ) ) {
 			// Try again to prompt for correct creds
-			request_filesystem_credentials( $url, '', true, ABSPATH, [] );
+			request_filesystem_credentials( $url, '', true, $target_dir, [] );
 			wp_send_json_error( [
-				'message' => $msg ?: esc_html__( 'Could not initialize WordPress filesystem.', 'animation-addons-for-elementor' ),
+				'message' => esc_html__( 'Could not initialize WordPress filesystem.', 'animation-addons-for-elementor' ),
 			], 400 );
 			
 		}
 		
-		// 5) Unzip safely with WP API.
-		//
-		// unzip_file() is supplied by file.php. It is NOT in
-		// class-wp-upgrader.php, which used to be loaded here for it and
-		// supplies nothing this method uses, so that require is gone.
-		if ( ! function_exists( 'unzip_file' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-		// 6) An icon pack is an ordinary zip and unzip_file() writes whatever
-		// is inside it, .php included. An admin uploading a pack they
-		// downloaded somewhere is not consenting to run its code, so it is
-		// extracted into a private temp directory (never under uploads),
-		// pruned there to what an IcoMoon export needs, and only the pruned
-		// tree is copied into the public uploads folder.
+		// 5) An icon pack is an ordinary zip and can hold anything, .php
+		// included. Safe_Zip extracts only what an IcoMoon export needs, into a
+		// private temp directory, and that is copied into the public uploads
+		// folder.
 		global $wp_filesystem;
 		$temp_dir = trailingslashit( get_temp_dir() ) . 'aaeaddon-icons-' . wp_generate_password( 12, false ) . '/';
 		$unzipped = wp_mkdir_p( $temp_dir )
-			? unzip_file( $zip_file_path, $temp_dir )
+			? Safe_Zip::extract( $zip_file_path, $temp_dir, self::ICON_ALLOWED_EXT )
 			: new \WP_Error( 'aaeaddon_icon_tmp', esc_html__( 'Failed to create a temporary directory.', 'animation-addons-for-elementor' ) );
 
 		// Always remove the uploaded zip after processing
@@ -423,7 +423,6 @@ class CustomIcons_Icon_Admin
 		}
 
 		if ( ! is_wp_error( $unzipped ) ) {
-			$this->prune_extracted( $temp_dir );
 			$unzipped = copy_dir( $temp_dir, $target_dir );
 		}
 
@@ -455,7 +454,7 @@ class CustomIcons_Icon_Admin
 	/**
 	 * File types an IcoMoon export actually needs: the manifest
 	 * (selection.json), the stylesheet, and the font faces it points at.
-	 * Everything else that arrives in the zip is deleted after extraction.
+	 * Nothing else in the zip is extracted.
 	 *
 	 * SVG is deliberately absent: the only SVG the stylesheet references is
 	 * the legacy SVG font, which no current browser loads, and an SVG served
@@ -465,40 +464,6 @@ class CustomIcons_Icon_Admin
 	 * @var string[]
 	 */
 	const ICON_ALLOWED_EXT = array( 'json', 'css', 'ttf', 'woff', 'woff2', 'eot', 'otf', 'txt' );
-
-	/**
-	 * Delete every extracted file whose extension is not in
-	 * self::ICON_ALLOWED_EXT, or whose name carries an executable extension
-	 * anywhere (`x.php.css` runs as PHP on some Apache setups). Runs on the
-	 * private temp copy, before anything is copied into uploads.
-	 *
-	 * @param string $dir Absolute path to the extracted pack.
-	 * @since 2.4.0
-	 * @return void
-	 */
-	private function prune_extracted( $dir ) {
-		if ( ! is_dir( $dir ) ) {
-			return;
-		}
-
-		$items = new \RecursiveIteratorIterator(
-			new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
-			\RecursiveIteratorIterator::CHILD_FIRST
-		);
-
-		foreach ( $items as $item ) {
-			if ( $item->isDir() ) {
-				continue;
-			}
-
-			$ext = strtolower( pathinfo( $item->getFilename(), PATHINFO_EXTENSION ) );
-
-			if ( ! in_array( $ext, self::ICON_ALLOWED_EXT, true )
-				|| preg_match( '/\.(php\d*|phtml|pht|phar|shtml|cgi|pl|py|asp|aspx|jsp|htaccess)(\.|$)/i', $item->getFilename() ) ) {
-				wp_delete_file( $item->getPathname() );
-			}
-		}
-	}
 
 	/**
 	 * Processes icon files from the uploaded zip.
@@ -519,6 +484,17 @@ class CustomIcons_Icon_Admin
 		return esc_html__('Unsupported Icon File', 'animation-addons-for-elementor');
 	}
 
+	/**
+	 * One part of a CSS class name from the uploaded file: letters, numbers,
+	 * "-" and "_" only, because the editor prints it into the page.
+	 *
+	 * @param mixed $name Raw value.
+	 * @return string
+	 */
+	private static function clean_icon_name( $name ) {
+		return is_string( $name ) ? (string) preg_replace( '/[^\p{L}\p{N}_\-]/u', '', $name ) : '';
+	}
+
 	public function icomoon_file_process($json_path, $upload_dir)
 	{
 		// Initialize WP Filesystem
@@ -533,14 +509,22 @@ class CustomIcons_Icon_Admin
 		$json_raw  = $wp_filesystem->get_contents($json_path);
 		$json_data = $json_raw ? json_decode($json_raw, true) : [];
 		$icons = [];
-		$this->icon_prefix = $json_data['preferences']['fontPref']['prefix'];
-		$this->icon_postfix = $json_data['preferences']['fontPref']['postfix'];
+
+		if ( ! is_array( $json_data ) || empty( $json_data['icons'] ) || ! is_array( $json_data['icons'] ) ) {
+			return esc_html__( 'Unsupported Icon File', 'animation-addons-for-elementor' );
+		}
+
+		$this->icon_prefix  = self::clean_icon_name( $json_data['preferences']['fontPref']['prefix'] ?? '' );
+		$this->icon_postfix = self::clean_icon_name( $json_data['preferences']['fontPref']['postfix'] ?? '' );
 
 		foreach ($json_data['icons'] as $icon) {
-			if (isset($icon['properties']['name'])) {
+			if (isset($icon['properties']['name']) && is_string($icon['properties']['name'])) {
 				$icon_name = explode(',', $icon['properties']['name']);
 				foreach ($icon_name as $iitem) {
-					$trimi = trim($iitem);
+					$trimi = self::clean_icon_name( $iitem );
+					if ( '' === $trimi ) {
+						continue;
+					}
 					$formatted_icon = "aaeaddon-icon {$this->icon_prefix}{$trimi}{$this->icon_postfix}";
 					$icons[] = $formatted_icon;
 				}
@@ -582,10 +566,10 @@ class CustomIcons_Icon_Admin
 			return;
 		}
 		// The id names a directory under uploads/aaeaddon-icons/ that is deleted
-		// RECURSIVELY. sanitize_text_field() keeps "../", so it must be the
-		// same shape upload_zip() wrote it as: one path segment, nothing else.
-		$this->process_id = sanitize_key( wp_unslash( $_POST['id'] ) );
-		if ( '' === $this->process_id || false !== strpos( $this->process_id, '.' ) ) {
+		// RECURSIVELY. sanitize_text_field() keeps "../", so it must be what
+		// upload_zip() used: the number of an icon pack, nothing else.
+		$this->process_id = absint( wp_unslash( $_POST['id'] ) );
+		if ( 'wcf-custom-icons' !== get_post_type( $this->process_id ) ) {
 			wp_send_json_error( array( 'message' => esc_html__( 'Invalid icon pack.', 'animation-addons-for-elementor' ) ), 400 );
 		}
 		$msg = $this->delete_uploads_directory('aaeaddon-icons/' . $this->process_id);
@@ -638,7 +622,10 @@ class CustomIcons_Icon_Admin
 		if (! isset($_POST['id'])) {
 			return;
 		}
-		$sanitize_id = sanitize_text_field(wp_unslash($_POST['id']));
+		$sanitize_id = absint(wp_unslash($_POST['id']));
+		if ('wcf-custom-icons' !== get_post_type($sanitize_id)) {
+			wp_send_json_error(array('message' => esc_html__('Invalid icon pack.', 'animation-addons-for-elementor')), 400);
+		}
 		$title = isset($_POST['title']) ? sanitize_text_field(wp_unslash($_POST['title'])) : 'no title';
 
 		$updated_post = array(

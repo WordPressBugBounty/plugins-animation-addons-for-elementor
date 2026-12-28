@@ -53,6 +53,7 @@
   const JSON_API = API + "/json-content?url=";
   const PENDING_KEY = "aaeaddon_pending_block";
   const PER_PAGE = 100;
+  const PRIVACY_URL = "https://animation-addons.com/privacy-policy/";
 
   // PHP ships these through esc_html__(), and every caller escapes again
   // before writing markup — decode first, or "&" reaches the screen as
@@ -64,6 +65,9 @@
   };
   const text = (key, fallback) => (typeof I18N[key] === "string" && I18N[key] ? decode(I18N[key]) : fallback);
   const atomicAvailable = () => !!CFG.atomic_available;
+  // May this site read the block server? Off until an administrator allows it
+  // (Remote_Consent in PHP); every request below asks this first.
+  const allowed = () => !!(CFG.consent && CFG.consent.allowed);
 
   /**
    * Which eras this site actually USES — an era is "on" when at least one of
@@ -139,7 +143,7 @@
    */
   let categoriesRequest = null;
   const loadCategories = () => {
-    if (state.categories.length) {
+    if (state.categories.length || !allowed()) {
       return Promise.resolve(state.categories);
     }
     if (!categoriesRequest) {
@@ -520,6 +524,115 @@
     );
   };
 
+  /** Save the administrator's answer; resolves once the server has it. */
+  const saveConsent = (answer) => {
+    const consent = CFG.consent;
+    return fetch(consent.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-WP-Nonce": consent.nonce },
+      body: JSON.stringify({ service: consent.service, allowed: answer }),
+    })
+      .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+      .then((res) => {
+        consent.allowed = !!res.allowed;
+      });
+  };
+
+  /**
+   * The way to stop the connection again, above the list. Its button is
+   * handled on the document: "Back" from a preview restores the list as HTML.
+   */
+  const stopBar = () => {
+    if (!CFG.consent || !CFG.consent.canChange) {
+      return;
+    }
+    state.content.find("#elementor-template-library-toolbar").before(
+      $("<div>", { class: "aae-tl-on", "data-aae-template-consent": "on" }).append(
+        $("<span>").text(text("consent_on", "This site loads sections, pages and starter templates from our servers.")),
+        $("<button>", { type: "button", class: "aae-tl-on__stop" }).text(text("consent_stop", "Stop loading")),
+        $("<a>", { href: PRIVACY_URL, target: "_blank", rel: "noopener noreferrer" }).text(
+          text("consent_privacy", "Privacy policy")
+        ),
+        $("<p>", { role: "alert" })
+      )
+    );
+  };
+
+  /** Ask for the connection instead of showing a list. */
+  const renderConsent = ($content) => {
+    const consent = CFG.consent || {};
+    const icon = (d) =>
+      `<span class="aae-tl-consent__icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
+    const point = (d, title, body) =>
+      $("<li>").append(icon(d), $("<div>").append($("<strong>").text(title), $("<p>").text(body)));
+    const $points = $("<ul>").append(
+      point(
+        "M12 3a9 9 0 100 18 9 9 0 000-18zM3.5 12h17M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z",
+        text("consent_browse", "When you browse"),
+        text("consent_body", "The library is on block.animation-addons.com.")
+      ),
+      point(
+        "M4 5h7v6H4zM13 5h7v14h-7zM4 13h7v6H4z",
+        text("consent_both", "One answer for both"),
+        text("consent_also", "This also allows the starter templates on themecrowdy.com.")
+      ),
+      point(
+        "M12 3l7 3v5.5c0 4.3-2.9 7.9-7 9.5-4.1-1.6-7-5.2-7-9.5V6l7-3zM9 11.8l2.2 2.2L15.2 10",
+        text("consent_choice", "You decide"),
+        text("consent_note", "Nothing is sent until you allow it.")
+      )
+    );
+    $points
+      .find("p")
+      .last()
+      .append(
+        " ",
+        $("<a>", { href: PRIVACY_URL, target: "_blank", rel: "noopener noreferrer" }).text(
+          text("consent_privacy", "Privacy policy")
+        )
+      );
+    const $panel = $("<div>", { class: "aae-tl-consent__main" }).append(
+      $("<span>", { class: "aae-tl-consent__pill" }).text(text("consent_label", "Template library")),
+      $("<h3>").text(text("consent_title", "Load sections and pages from our servers?")),
+      $points
+    );
+    // Drawn with CSS: a real preview image would be a request before consent.
+    const $art = $("<div>", { class: "aae-tl-consent__art", "aria-hidden": "true" }).append(
+      $("<div>").append(Array.from({ length: 6 }, () => $("<span>").append("<i></i><i></i><i></i><i></i>")))
+    );
+
+    if (consent.canChange) {
+      const $error = $("<p>", { role: "alert", class: "aae-tl-consent__error" });
+      const $allow = $("<button>", { type: "button", class: "aae-tl-consent__allow" })
+        .text(text("consent_allow", "Allow and show the library"))
+        .on("click", () => {
+          $allow.prop("disabled", true);
+          $error.text("");
+          saveConsent(true)
+            .then(() => {
+              renderList();
+              loadCategories().then(fillCategories);
+            })
+            .catch(() => {
+              $allow.prop("disabled", false);
+              $error.text(text("consent_failed", "Could not save your choice. Reload the editor and try again."));
+            });
+        });
+      $panel.append($allow, $error);
+    } else {
+      $panel.append(
+        $("<p>", { class: "aae-tl-consent__ask" }).text(text("consent_admin", "Ask an administrator of this site to allow it."))
+      );
+    }
+
+    $content.append(
+      $("<div>", { class: "dialog-message dialog-lightbox-message" }).append(
+        $("<div>", { class: "aae-tl-consent", "data-aae-template-consent": "off" }).append($panel, $art)
+      )
+    );
+    $(window).trigger("resize");
+  };
+
   const renderList = async () => {
     const $content = state.content;
     if (!$content) {
@@ -527,9 +640,18 @@
     }
 
     $content.find(".dialog-message").remove();
+    if (!allowed()) {
+      // An answer still on its way belongs to the list that is gone.
+      stopObserver();
+      state.seq++;
+      loading(false);
+      renderConsent($content);
+      return;
+    }
     $content.append(wp.template("wcf-templates")({ templates: [], categories: state.categories }));
     loading(true);
     syncSelects();
+    stopBar();
     eraNotice();
 
     if (!state.resized) {
@@ -634,6 +756,10 @@
 
   const fetchJson = (jurl) =>
     new Promise((resolve, reject) => {
+      if (!allowed()) {
+        reject(new Error(text("consent_admin", "Ask an administrator of this site to allow it.")));
+        return;
+      }
       $.get({ url: JSON_API + jurl, crossDomain: true })
         .done((data) => resolve(data))
         .fail(() => reject(new Error(text("failed", "The block could not be inserted."))));
@@ -1022,14 +1148,29 @@
       display: true,
       template_id: id,
     };
-    if (jurl || tpl) {
-      const file = tpl || (await fetchJson(jurl));
-      if (!file || !file.content) {
-        throw new Error(text("failed", "The block could not be inserted."));
+    let result = null;
+    // A library card: let the server fetch the file itself. Posting the file
+    // back made the request as big as the template (850 KB measured), which a
+    // hosting firewall with a 1 MB limit can refuse on its own. If the server
+    // cannot fetch it (outbound requests blocked, a local block library), post
+    // the file as before.
+    if (jurl) {
+      try {
+        result = await editorAjax("get_wcf_template_data", Object.assign({}, data, { json_url: jurl }));
+      } catch (_) {
+        result = null;
       }
-      data.json_data = file;
     }
-    const result = await editorAjax("get_wcf_template_data", data);
+    if (!result || !result.content) {
+      if (jurl || tpl) {
+        const file = tpl || (await fetchJson(jurl));
+        if (!file || !file.content) {
+          throw new Error(text("failed", "The block could not be inserted."));
+        }
+        data.json_data = file;
+      }
+      result = await editorAjax("get_wcf_template_data", data);
+    }
     runImport(result.content, at, result.page_settings);
   };
 
@@ -1271,8 +1412,12 @@
     $content.html(
       wp.template("wcf-templates-single")({
         // The API ships template_demo_url HTML-escaped ("&amp;post="), and
-        // {{ }} escapes again — decode, or the iframe asks for "amp;post".
+        // {{ }} escapes again — decode, or the link asks for "amp;post".
+        // The demo is never framed here: the preview is the card's image,
+        // and the live demo opens in a new tab only when the user asks.
         template_link: decode($card.data("url") || ""),
+        thumbnail: $card.find(".thumbnail img").attr("src") || "",
+        title: $card.find(".title").text() || "",
         template_id: $card.data("id"),
         jurl: $card.attr("data-jurl") || "",
         builder: $card.attr("data-builder") || "v3",
@@ -1280,8 +1425,7 @@
         insert_disabled: $card.attr("data-insert-disabled") || "",
       })
     );
-    loading(true);
-    $("#wcf-template-library iframe").on("load", () => loading(false));
+    loading(false);
   });
 
   $(document).on("click", "#wcf-template-library-header-preview-back", function () {
@@ -1293,6 +1437,17 @@
     loading(false);
     syncSelects();
     watchLoadMore();
+  });
+
+  $(document).on("click", "#wcf-template-library .aae-tl-on__stop", function () {
+    const $stop = $(this).prop("disabled", true);
+    const $error = $stop.siblings("[role=alert]").text("");
+    saveConsent(false)
+      .then(renderList)
+      .catch(() => {
+        $stop.prop("disabled", false);
+        $error.text(text("consent_failed", "Could not save your choice. Reload the editor and try again."));
+      });
   });
 
   $(document).on("click", "#wcf-template-library .elementor-templates-modal__header__close", function () {
