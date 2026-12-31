@@ -1,6 +1,13 @@
 
 == Changelog ==
 
+= 🌀 Animation Addons for Elementor v4.2.22 – 31st December 2026
+
+  - **Added:** Email updates: the setup wizard box "Share usage data and get product updates by email" (ticked by default) and Settings > Email Updates let an administrator get product emails at their own address. Every email has an unsubscribe link, and Settings > Email Updates has "Stop emails" and "Delete my data".
+  - **Changed:** Setup wizard: the Templates, Elementor MCP and MotionKit steps show real pictures of the templates, an MCP chat and the MotionKit editor.
+  - **Changed:** Setup wizard: the Finish step shows the Facebook and YouTube logos next to the community links.
+  - **Changed:** Setup wizard: the box for sharing anonymous usage data is now ticked by default. Untick it on the Welcome step to share nothing. "What we collect" next to it opens a short list of what would be shared.
+
 = 🌀 Animation Addons for Elementor v4.2.21 – 28th December 2026
 
   - **Added:** Pages list: "Reduce Elementor data" on large Elementor pages. It removes empty settings that change nothing, so the page looks the same and saves with a much smaller request. The original is kept as a backup, with "Restore original Elementor data" in the same row.
